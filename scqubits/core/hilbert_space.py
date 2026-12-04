@@ -192,11 +192,17 @@ class InteractionTerm(dispatch.DispatchClient, serializers.Serializable):
                 evecs = None
 
             if callable(operator):
-                try:
-                    operator = operator(energy_esys=esys)
-                except TypeError:
+                if esys is None:
                     operator = operator()
-                op_in_eigenbasis = bool(esys)
+                    op_in_eigenbasis = False
+                else:
+                    try:
+                        operator = operator(energy_esys=esys)
+                    except TypeError:
+                        operator = operator()
+                        op_in_eigenbasis = False
+                    else:
+                        op_in_eigenbasis = True
             else:
                 op_in_eigenbasis = False
 
