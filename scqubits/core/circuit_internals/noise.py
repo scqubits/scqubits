@@ -471,7 +471,9 @@ class NoisyCircuit(NoisySystem, ABC):
 
             Returns
             -------
-                decoherence time in units of :math:`2\pi ({\rm system\,\,units})`, or rate in inverse units.
+                decoherence time in the units reported by
+                ``scqubits.get_units_time_label()`` (ns by default; the :math:`2\pi`
+                factor is already applied), or rate in inverse units.
             """
             tphi_times = []
             for branch in [brnch for brnch in self.branches if "JJ" in brnch.type]:
@@ -534,7 +536,9 @@ class NoisyCircuit(NoisySystem, ABC):
 
             Returns
             -------
-                decoherence time in units of :math:`2\pi ({\rm system\,\,units})`, or rate in inverse units.
+                decoherence time in the units reported by
+                ``scqubits.get_units_time_label()`` (ns by default; the :math:`2\pi`
+                factor is already applied), or rate in inverse units.
             """
             tphi_times = []
             for flux_sym in self.external_fluxes:
@@ -598,8 +602,10 @@ class NoisyCircuit(NoisySystem, ABC):
 
             Returns
             -------
-            decoherence time in units of :math:`2\pi ({\rm system\,\,units})`, or rate
-            in inverse units.
+            time or rate
+                decoherence time in the units reported by
+                ``scqubits.get_units_time_label()`` (ns by default; the :math:`2\pi`
+                factor is already applied), or rate in inverse units.
             """
             tphi_times = []
             for flux_sym in self.offset_charges:
@@ -676,9 +682,10 @@ class NoisyCircuit(NoisySystem, ABC):
 
             Returns
             -------
-            time or rate: float
-                decoherence time in units of :math:`2\pi ({\rm system\,\,units})`,
-                or rate in inverse units.
+            time or rate
+                decoherence time in the units reported by
+                ``scqubits.get_units_time_label()`` (ns by default; the :math:`2\pi`
+                factor is already applied), or rate in inverse units.
             """
             return NoisySystem.t1_flux_bias_line(
                 self=self,
@@ -903,7 +910,10 @@ class NoisyCircuit(NoisySystem, ABC):
 
             Returns
             -------
-            decoherence time in units of :math:`2\pi ({\rm system\,\,units})`, or rate in inverse units.
+            time or rate
+                decoherence time in the units reported by
+                ``scqubits.get_units_time_label()`` (ns by default; the :math:`2\pi`
+                factor is already applied), or rate in inverse units.
             """
             return NoisySystem.t1_quasiparticle_tunneling(
                 self=self,
@@ -976,7 +986,10 @@ class NoisyCircuit(NoisySystem, ABC):
 
             Returns
             -------
-            decoherence time in units of :math:`2\pi ({\rm system\,\,units})`, or rate in inverse units.
+            time or rate
+                decoherence time in the units reported by
+                ``scqubits.get_units_time_label()`` (ns by default; the :math:`2\pi`
+                factor is already applied), or rate in inverse units.
             """
             parent_circuit = self.return_parent_circuit()
             branch_var_expr = parent_circuit.symbolic_circuit._branch_sym_expr(
@@ -1088,8 +1101,10 @@ class NoisyCircuit(NoisySystem, ABC):
 
                 Returns
                 -------
-                decoherence time in units of :math:`2\pi ({\rm system\,\,units})`, or rate
-                in inverse units.
+                time or rate
+                    decoherence time in the units reported by
+                    ``scqubits.get_units_time_label()`` (ns by default; the :math:`2\pi`
+                    factor is already applied), or rate in inverse units.
                 """
                 parent_circuit = self.return_parent_circuit()
                 branch_charge_expr = (
@@ -1156,8 +1171,10 @@ class NoisyCircuit(NoisySystem, ABC):
 
                 Returns
                 -------
-                decoherence time in units of :math:`2\pi ({\rm system\,\,units})`, or rate
-                in inverse units.
+                time or rate
+                    decoherence time in the units reported by
+                    ``scqubits.get_units_time_label()`` (ns by default; the :math:`2\pi`
+                    factor is already applied), or rate in inverse units.
                 """
                 parent_circuit = self.return_parent_circuit()
                 branch_var_expr = parent_circuit.symbolic_circuit._branch_flux_expr(
@@ -1278,7 +1295,10 @@ class NoisyCircuit(NoisySystem, ABC):
 
             Returns
             -------
-            decoherence time in units of :math:`2\pi ({\rm system\,\,units})`, or rate in inverse units.
+            time or rate
+                decoherence time in the units reported by
+                ``scqubits.get_units_time_label()`` (ns by default; the :math:`2\pi`
+                factor is already applied), or rate in inverse units.
             """
             t1_times = []
             for branch in [b for b in self.branches if "JJ" in b.type]:
@@ -1384,8 +1404,10 @@ class NoisyCircuit(NoisySystem, ABC):
 
             Returns
             -------
-            decoherence time in units of :math:`2\pi ({\rm system\,\,units})`, or rate
-            in inverse units.
+            time or rate
+                decoherence time in the units reported by
+                ``scqubits.get_units_time_label()`` (ns by default; the :math:`2\pi`
+                factor is already applied), or rate in inverse units.
             """
             t1_times = []
             parent_circuit = self.return_parent_circuit()
@@ -1484,8 +1506,10 @@ class NoisyCircuit(NoisySystem, ABC):
 
             Returns
             -------
-            decoherence time in units of :math:`2\pi ({\rm system\,\,units})`, or rate
-            in inverse units.
+            time or rate
+                decoherence time in the units reported by
+                ``scqubits.get_units_time_label()`` (ns by default; the :math:`2\pi`
+                factor is already applied), or rate in inverse units.
             """
             t1_times = []
             parent_circuit = self.return_parent_circuit()
@@ -1581,7 +1605,10 @@ class NoisyCircuit(NoisySystem, ABC):
 
             Returns
             -------
-            decoherence time in units of :math:`2\pi ({\rm system\,\,units})`, or rate in inverse units.
+            time or rate
+                decoherence time in the units reported by
+                ``scqubits.get_units_time_label()`` (ns by default; the :math:`2\pi`
+                factor is already applied), or rate in inverse units.
             """
             t1_times = []
             parent_circuit = self.return_parent_circuit()
@@ -1679,8 +1706,10 @@ class NoisyCircuit(NoisySystem, ABC):
 
             Returns
             -------
-            decoherence time in units of :math:`2\pi ({\rm system\,\,units})`,
-            or rate in inverse units.
+            time or rate
+                decoherence time in the units reported by
+                ``scqubits.get_units_time_label()`` (ns by default; the :math:`2\pi`
+                factor is already applied), or rate in inverse units.
             """
             t1_times = []
             for external_flux_sym in self.external_fluxes:
