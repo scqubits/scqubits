@@ -1,6 +1,8 @@
 name: docstring-lint
 
 on:
+  push:
+    branches: [peterg_testing]
   pull_request:
     paths:
       - 'scqubits/**/*.py'

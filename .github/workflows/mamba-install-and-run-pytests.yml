@@ -2,6 +2,8 @@ name: Locally build scqubits with conda-build and run pytests
 
 on:
   workflow_dispatch:
+  push:
+    branches: [peterg_testing]
 
 jobs:
   build-all:

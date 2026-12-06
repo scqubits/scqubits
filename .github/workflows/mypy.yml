@@ -2,7 +2,7 @@ name: mypy
 
 on:
   push:
-    branches: [main]
+    branches: [main, peterg_testing]
   pull_request:
 
 jobs:
