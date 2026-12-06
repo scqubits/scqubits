@@ -675,3 +675,59 @@ class TestAutoSparseDiag:
             )
         # fell back to the dense result, not the corrupted sparse one
         assert np.allclose(result[0], dense_evals)
+
+    def test_generic_qubit_oscillator_bare_esys_and_callable_fallback(self):
+        qubit = scq.GenericQubit(E=5.0)
+        oscillator = scq.Oscillator(E_osc=5.0, l_osc=1.0, truncated_dim=3)
+        hs = HilbertSpace([qubit, oscillator])
+        hs.add_interaction(
+            g=0.1,
+            op1=qubit.sp_operator,
+            op2=oscillator.annihilation_operator,
+            add_hc=True,
+        )
+
+        bare_esys = hs.generate_bare_esys()
+        ham_direct = hs.hamiltonian()
+        ham_cached = hs.hamiltonian(bare_esys=bare_esys)
+        assert np.allclose(ham_direct.full(), ham_cached.full())
+
+        # Resonance Jaynes-Cummings avoided crossing equals 2*g = 0.2.
+        evals = hs.eigenvals(evals_count=6)
+        assert np.allclose(
+            evals[:4], [-2.5, 2.4, 2.6, 7.5 - 0.1 * np.sqrt(2.0)], atol=1e-12
+        )
+
+        # Callables without an energy_esys parameter still transform when bare_esys is given.
+        hs_custom = HilbertSpace([qubit, oscillator])
+        hs_custom.add_interaction(
+            g=0.1,
+            op1=(lambda: qubit.sp_operator(), qubit),
+            op2=oscillator.annihilation_operator,
+            add_hc=True,
+        )
+        assert np.allclose(
+            hs_custom.hamiltonian(bare_esys=bare_esys).full(), ham_direct.full()
+        )
+
+        # ParameterSweep reproduces exact resonance avoided crossing (gap = 2*g = 0.2).
+        sweep = scq.ParameterSweep(
+            hilbertspace=hs,
+            paramvals_by_name={"w_q": np.array([4.9, 5.0, 5.1])},
+            update_hilbertspace=lambda w: setattr(qubit, "E", w),
+            evals_count=6,
+            num_cpus=1,
+        )
+        assert np.allclose(
+            sweep["evals"][1][:4],
+            [-2.5, 2.4, 2.6, 7.5 - 0.1 * np.sqrt(2.0)],
+            atol=1e-12,
+        )
+
+        # Oscillator operator accepts explicit orthonormal user-provided basis.
+        hadamard = np.array([[1.0, 1.0], [1.0, -1.0]]) / np.sqrt(2.0)
+        osc2 = scq.Oscillator(E_osc=5.0, l_osc=1.0, truncated_dim=2)
+        a_rot = osc2.annihilation_operator(energy_esys=(np.zeros(2), hadamard))
+        assert np.allclose(
+            a_rot, hadamard.conj().T @ osc2.annihilation_operator() @ hadamard
+        )

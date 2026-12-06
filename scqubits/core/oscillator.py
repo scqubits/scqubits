@@ -27,6 +27,8 @@ import scqubits.core.operators as op
 import scqubits.core.qubit_base as base
 import scqubits.io_utils.fileio_serializers as serializers
 
+from scqubits.utils.spectrum_utils import get_matrixelement_table
+
 _default_evals_count = 6
 
 
@@ -177,13 +179,31 @@ class Oscillator(base.QuantumSystem, serializers.Serializable):
         """Return the Hilbert space dimension (equal to ``truncated_dim``)."""
         return self.truncated_dim
 
-    def creation_operator(self) -> ndarray:
-        r"""Return the creation operator :math:`a^\dagger` in the truncated basis."""
-        return op.creation(self.truncated_dim)
+    def _process_op(
+        self,
+        native_op: ndarray,
+        energy_esys: bool | tuple[ndarray, ndarray] = False,
+    ) -> ndarray:
+        if isinstance(energy_esys, bool):
+            return native_op
+        evectors = energy_esys[1][:, : self.truncated_dim]
+        return get_matrixelement_table(native_op, evectors)
 
-    def annihilation_operator(self) -> ndarray:
+    def creation_operator(
+        self, energy_esys: bool | tuple[ndarray, ndarray] = False
+    ) -> ndarray:
+        r"""Return the creation operator :math:`a^\dagger` in the truncated basis."""
+        return self._process_op(
+            op.creation(self.truncated_dim), energy_esys=energy_esys
+        )
+
+    def annihilation_operator(
+        self, energy_esys: bool | tuple[ndarray, ndarray] = False
+    ) -> ndarray:
         r"""Return the annihilation operator :math:`a` in the truncated basis."""
-        return op.annihilation(self.truncated_dim)
+        return self._process_op(
+            op.annihilation(self.truncated_dim), energy_esys=energy_esys
+        )
 
     def matrixelement_table(self, *args: Any, **kwargs: Any) -> ndarray:
         """Not implemented for :class:`Oscillator`; always raises :exc:`NotImplementedError`."""
@@ -191,7 +211,9 @@ class Oscillator(base.QuantumSystem, serializers.Serializable):
             "The Oscillator class does not implement the matrixelement_table method."
         )
 
-    def phi_operator(self) -> ndarray:
+    def phi_operator(
+        self, energy_esys: bool | tuple[ndarray, ndarray] = False
+    ) -> ndarray:
         r"""Return the phase operator :math:`l_{\rm osc}(a + a^\dagger)/\sqrt{2}`.
 
         Here :math:`a` is the annihilation operator and :math:`l_{\rm osc}` is
@@ -204,9 +226,13 @@ class Oscillator(base.QuantumSystem, serializers.Serializable):
                 + "passing it to the class constructor, or by setting it afterwards."
             )
         a = op.annihilation(self.truncated_dim)
-        return self.l_osc / np.sqrt(2) * (a + a.T)
+        return self._process_op(
+            self.l_osc / np.sqrt(2) * (a + a.T), energy_esys=energy_esys
+        )
 
-    def n_operator(self) -> ndarray:
+    def n_operator(
+        self, energy_esys: bool | tuple[ndarray, ndarray] = False
+    ) -> ndarray:
         r"""Return the charge-number operator :math:`i(a^\dagger - a)/(\sqrt{2}\,l_{\rm osc})`.
 
         Here :math:`a` is the annihilation operator and :math:`l_{\rm osc}` is
@@ -220,7 +246,9 @@ class Oscillator(base.QuantumSystem, serializers.Serializable):
                 + "passing it to the class constructor, or by setting it afterwards."
             )
         a = op.annihilation(self.truncated_dim)
-        return 1.0j / (self.l_osc * np.sqrt(2)) * (a.T - a)
+        return self._process_op(
+            1.0j / (self.l_osc * np.sqrt(2)) * (a.T - a), energy_esys=energy_esys
+        )
 
 
 # -KerrOscillator class-------------------------------------------------------------------

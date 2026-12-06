@@ -154,3 +154,31 @@ class TestNotImplemented:
     def test_widget_raises(self, qubit):
         with pytest.raises(NotImplementedError):
             qubit.widget()
+
+
+class TestEnergyEsysOperators:
+    @pytest.mark.parametrize(
+        "op_name",
+        [
+            "sx_operator",
+            "sy_operator",
+            "sz_operator",
+            "sp_operator",
+            "sm_operator",
+        ],
+    )
+    def test_energy_esys_transforms_to_eigenbasis(self, qubit, op_name):
+        evals, evecs = qubit.eigensys()
+        op_native = getattr(qubit, op_name)()
+        expected = evecs.conj().T @ op_native @ evecs
+        assert np.allclose(getattr(qubit, op_name)(energy_esys=False), op_native)
+        assert np.allclose(getattr(qubit, op_name)(energy_esys=True), expected)
+        assert np.allclose(
+            getattr(qubit, op_name)(energy_esys=(evals, evecs)), expected
+        )
+
+    def test_sp_operator_in_eigenbasis_maps_ground_to_excited(self, qubit):
+        # For H = +0.5*E*sigma_z (E > 0), ground state is |1> (index 0 in eigenbasis)
+        # and excited state is |0> (index 1 in eigenbasis), so sigma_+ flips |g> -> |e|.
+        sp_eig = qubit.sp_operator(energy_esys=True)
+        assert np.allclose(sp_eig, np.array([[0.0, 0.0], [1.0, 0.0]]))
