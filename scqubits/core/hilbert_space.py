@@ -191,20 +191,14 @@ class InteractionTerm(dispatch.DispatchClient, serializers.Serializable):
                 esys = None
                 evecs = None
 
+            op_in_eigenbasis = False
             if callable(operator):
-                if esys is None:
+                try:
+                    operator = operator(energy_esys=esys)
+                except TypeError:
                     operator = operator()
-                    op_in_eigenbasis = False
                 else:
-                    try:
-                        operator = operator(energy_esys=esys)
-                    except TypeError:
-                        operator = operator()
-                        op_in_eigenbasis = False
-                    else:
-                        op_in_eigenbasis = True
-            else:
-                op_in_eigenbasis = False
+                    op_in_eigenbasis = esys is not None
 
             id_wrapped_operators.append(
                 spec_utils.identity_wrap(

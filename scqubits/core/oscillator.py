@@ -182,15 +182,15 @@ class Oscillator(base.QuantumSystem, serializers.Serializable):
     def _process_op(
         self,
         native_op: ndarray,
-        energy_esys: bool | tuple[ndarray, ndarray] = False,
+        energy_esys: bool | tuple[ndarray, ndarray] | None = False,
     ) -> ndarray:
-        if isinstance(energy_esys, bool):
+        if energy_esys is None or isinstance(energy_esys, bool):
             return native_op
         evectors = energy_esys[1][:, : self.truncated_dim]
         return get_matrixelement_table(native_op, evectors)
 
     def creation_operator(
-        self, energy_esys: bool | tuple[ndarray, ndarray] = False
+        self, energy_esys: bool | tuple[ndarray, ndarray] | None = False
     ) -> ndarray:
         r"""Return the creation operator :math:`a^\dagger` in the truncated basis."""
         return self._process_op(
@@ -198,7 +198,7 @@ class Oscillator(base.QuantumSystem, serializers.Serializable):
         )
 
     def annihilation_operator(
-        self, energy_esys: bool | tuple[ndarray, ndarray] = False
+        self, energy_esys: bool | tuple[ndarray, ndarray] | None = False
     ) -> ndarray:
         r"""Return the annihilation operator :math:`a` in the truncated basis."""
         return self._process_op(
@@ -212,7 +212,7 @@ class Oscillator(base.QuantumSystem, serializers.Serializable):
         )
 
     def phi_operator(
-        self, energy_esys: bool | tuple[ndarray, ndarray] = False
+        self, energy_esys: bool | tuple[ndarray, ndarray] | None = False
     ) -> ndarray:
         r"""Return the phase operator :math:`l_{\rm osc}(a + a^\dagger)/\sqrt{2}`.
 
@@ -231,7 +231,7 @@ class Oscillator(base.QuantumSystem, serializers.Serializable):
         )
 
     def n_operator(
-        self, energy_esys: bool | tuple[ndarray, ndarray] = False
+        self, energy_esys: bool | tuple[ndarray, ndarray] | None = False
     ) -> ndarray:
         r"""Return the charge-number operator :math:`i(a^\dagger - a)/(\sqrt{2}\,l_{\rm osc})`.
 

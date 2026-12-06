@@ -132,8 +132,10 @@ class GenericQubit(base.QuantumSystem, serializers.Serializable):
     def _process_op(
         self,
         native_op: ndarray,
-        energy_esys: bool | tuple[ndarray, ndarray] = False,
+        energy_esys: bool | tuple[ndarray, ndarray] | None = False,
     ) -> ndarray:
+        if energy_esys is None:
+            return native_op
         if isinstance(energy_esys, bool):
             if not energy_esys:
                 return native_op
@@ -144,31 +146,31 @@ class GenericQubit(base.QuantumSystem, serializers.Serializable):
         return get_matrixelement_table(native_op, evectors)
 
     def sx_operator(
-        self, energy_esys: bool | tuple[ndarray, ndarray] = False
+        self, energy_esys: bool | tuple[ndarray, ndarray] | None = False
     ) -> ndarray:
         r"""Return the Pauli :math:`\sigma_x` operator."""
         return self._process_op(operators.sigma_x(), energy_esys=energy_esys)
 
     def sy_operator(
-        self, energy_esys: bool | tuple[ndarray, ndarray] = False
+        self, energy_esys: bool | tuple[ndarray, ndarray] | None = False
     ) -> ndarray:
         r"""Return the Pauli :math:`\sigma_y` operator."""
         return self._process_op(operators.sigma_y(), energy_esys=energy_esys)
 
     def sz_operator(
-        self, energy_esys: bool | tuple[ndarray, ndarray] = False
+        self, energy_esys: bool | tuple[ndarray, ndarray] | None = False
     ) -> ndarray:
         r"""Return the Pauli :math:`\sigma_z` operator."""
         return self._process_op(operators.sigma_z(), energy_esys=energy_esys)
 
     def sp_operator(
-        self, energy_esys: bool | tuple[ndarray, ndarray] = False
+        self, energy_esys: bool | tuple[ndarray, ndarray] | None = False
     ) -> ndarray:
         r"""Return the raising operator :math:`\sigma_+ = (\sigma_x + i\sigma_y)/2`."""
         return self._process_op(operators.sigma_plus(), energy_esys=energy_esys)
 
     def sm_operator(
-        self, energy_esys: bool | tuple[ndarray, ndarray] = False
+        self, energy_esys: bool | tuple[ndarray, ndarray] | None = False
     ) -> ndarray:
         r"""Return the lowering operator :math:`\sigma_- = (\sigma_x - i\sigma_y)/2`."""
         return self._process_op(operators.sigma_minus(), energy_esys=energy_esys)
