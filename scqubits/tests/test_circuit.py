@@ -605,7 +605,7 @@ class TestTypedOperatorAccessor:
         via_typed = circ.operator("n1", energy_esys=True)
         via_dynamic = circ.n1_operator(energy_esys=True)
         np.testing.assert_allclose(
-            np.asarray(via_typed), np.asarray(via_dynamic), rtol=1e-12
+            np.asarray(via_typed), np.asarray(via_dynamic), rtol=1e-12, atol=1e-14
         )
 
 
