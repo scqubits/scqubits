@@ -129,7 +129,7 @@ def extract_phase(
         position where the phase is extracted (default value = None)
     """
     if position is None:
-        halfway_position = (complex_array.shape[0]) // 2
+        halfway_position = max(1, complex_array.shape[0] // 2)
         flattened_position = np.argmax(
             np.abs(complex_array[:halfway_position])
         )  # extract phase from element with largest amplitude modulus

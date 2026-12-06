@@ -18,6 +18,29 @@ from scqubits import Transmon
 from scqubits.tests.conftest import StandardTests
 
 
+@pytest.mark.parametrize("ncut", [0, 2])
+def test_inherited_eigensys_phase_option(ncut):
+    qbt = Transmon(EJ=1.0, EC=1.0, ng=0.0, ncut=ncut)
+    dim = qbt.hilbertdim()
+    evals = np.array([1.0])
+    vector = np.ones((dim, 1)) / np.sqrt(dim)
+    raw = 1j * vector
+    calls = []
+
+    def solver(hamiltonian, count):
+        calls.append(count)
+        return evals, raw
+
+    qbt.esys_method = solver
+    assert qbt.eigensys(1)[1] is raw
+    assert qbt.eigensys(1, standardize_phase=False)[1] is raw
+    energies, states = qbt.eigensys(1, standardize_phase=True)
+    assert energies is evals
+    np.testing.assert_allclose(states, vector, atol=1e-15)
+    np.testing.assert_array_equal(raw, 1j * vector)
+    assert calls == [1, 1, 1]
+
+
 @pytest.mark.usefixtures("num_cpus", "io_type")
 class TestTransmon(StandardTests):
     @classmethod

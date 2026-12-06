@@ -57,6 +57,7 @@ from scqubits.utils.spectrum_utils import (
     get_matrixelement_table,
     order_eigensystem,
     recast_esys_mapdata,
+    standardize_phases,
     standardize_sign,
 )
 
@@ -501,6 +502,8 @@ class QubitBaseClass(QuantumSystem, ABC):
         evals_count: int = 6,
         filename: str | None = None,
         return_spectrumdata: Literal[False] = False,
+        *,
+        standardize_phase: bool = False,
     ) -> tuple[ndarray, ndarray]:
         """Overload stub: see :meth:`eigensys` for details.
 
@@ -512,6 +515,8 @@ class QubitBaseClass(QuantumSystem, ABC):
             see :meth:`eigensys`
         return_spectrumdata:
             see :meth:`eigensys`
+        standardize_phase:
+            see :meth:`eigensys`
         """
         ...
 
@@ -521,6 +526,8 @@ class QubitBaseClass(QuantumSystem, ABC):
         evals_count: int,
         filename: str | None,
         return_spectrumdata: Literal[True],
+        *,
+        standardize_phase: bool = False,
     ) -> SpectrumData:
         """Overload stub: see :meth:`eigensys` for details.
 
@@ -532,6 +539,8 @@ class QubitBaseClass(QuantumSystem, ABC):
             see :meth:`eigensys`
         return_spectrumdata:
             see :meth:`eigensys`
+        standardize_phase:
+            see :meth:`eigensys`
         """
         ...
 
@@ -540,6 +549,8 @@ class QubitBaseClass(QuantumSystem, ABC):
         evals_count: int = 6,
         filename: str | None = None,
         return_spectrumdata: bool = False,
+        *,
+        standardize_phase: bool = False,
     ) -> tuple[ndarray, ndarray] | SpectrumData:
         """Calculate eigenvalues and eigenvectors using :func:`scipy.linalg.eigh`.
 
@@ -556,6 +567,10 @@ class QubitBaseClass(QuantumSystem, ABC):
         return_spectrumdata:
             if ``True``, the returned data is provided as a
             :class:`SpectrumData` object (default: False)
+        standardize_phase:
+            If True, apply the scqubits phase convention to each eigenvector
+            before returning or saving it. This does not select a basis within
+            a degenerate eigenspace.
 
         Returns
         -------
@@ -579,6 +594,9 @@ class QubitBaseClass(QuantumSystem, ABC):
                 {} if self.esys_method_options is None else self.esys_method_options
             )
             evals, evecs = diagonalizer(self.hamiltonian(), evals_count, **options)
+
+        if standardize_phase and evecs.shape[1]:
+            evecs = np.column_stack([standardize_phases(v) for v in evecs.T])
 
         if filename or return_spectrumdata:
             specdata = SpectrumData(
