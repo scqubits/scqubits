@@ -15,9 +15,40 @@
 import numpy as np
 import pytest
 
-from scqubits import FullZeroPi
+from scqubits import FullZeroPi, Grid1d
 from scqubits.core.storage import SpectrumData
 from scqubits.tests.conftest import DATADIR, BaseTest
+
+
+def test_rephased_inner_solver_preserves_projected_charge(monkeypatch):
+    def make_qubit():
+        return FullZeroPi(**FullZeroPi.default_params(), grid=Grid1d(-25, 25, 20))
+
+    z = make_qubit()
+    z.truncated_dim = 2
+    inner = z._zeropi
+    evals, u = inner.eigensys(z.zeropi_cutoff)
+    rephased = u.astype(complex, copy=True)
+    rephased[:, 0] *= 1j
+    inner.esys_method = lambda *args, **kwargs: (evals, u)
+    h, _, basis, _ = z.hamiltonian(return_parts=True)
+    outer = z._esys_calc(2, hamiltonian_mat=h)
+    expected = z.n_theta_operator(zeropi_evecs=basis, energy_esys=outer)
+
+    other = make_qubit()
+    for model in (z, other):
+        model._zeropi.esys_method = lambda *args, **kwargs: (evals, rephased)
+        np.testing.assert_allclose(
+            model.n_theta_operator(energy_esys=outer), expected, atol=1e-12
+        )
+
+    # One public call builds the operator first, then solves the Hamiltonian.
+    columns = iter((rephased, u))
+    inner.esys_method = None
+    monkeypatch.setattr(inner, "_esys_calc", lambda evals_count: (evals, next(columns)))
+    np.testing.assert_allclose(
+        abs(z.n_theta_operator(energy_esys=True)), abs(expected), atol=1e-12
+    )
 
 
 @pytest.mark.usefixtures("io_type")

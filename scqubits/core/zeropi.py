@@ -15,7 +15,7 @@ from __future__ import annotations
 import warnings
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal, overload
 
 import numpy as np
 
@@ -289,6 +289,59 @@ class ZeroPi(base.QubitBaseClass, serializers.Serializable, NoisyZeroPi):
             return_eigenvectors=False,
         )
         return np.sort(evals)
+
+    @overload
+    def eigensys(
+        self,
+        evals_count: int = 6,
+        filename: str | None = None,
+        return_spectrumdata: Literal[False] = False,
+        *,
+        standardize_phase: bool = False,
+    ) -> tuple[ndarray, ndarray]: ...
+
+    @overload
+    def eigensys(
+        self,
+        evals_count: int,
+        filename: str | None,
+        return_spectrumdata: Literal[True],
+        *,
+        standardize_phase: bool = False,
+    ) -> storage.SpectrumData: ...
+
+    def eigensys(
+        self,
+        evals_count: int = 6,
+        filename: str | None = None,
+        return_spectrumdata: bool = False,
+        *,
+        standardize_phase: bool = False,
+    ) -> tuple[ndarray, ndarray] | storage.SpectrumData:
+        """Compute the eigensystem, optionally fixing each eigenvector's phase.
+
+        Parameters
+        ----------
+        evals_count, filename, return_spectrumdata:
+            As in :meth:`QubitBaseClass.eigensys`.
+        standardize_phase:
+            Apply the scqubits phase convention before returning or saving the
+            vectors. This does not select a basis inside a degenerate subspace.
+        """
+        if not standardize_phase:
+            if return_spectrumdata:
+                return super().eigensys(evals_count, filename, True)
+            return super().eigensys(evals_count, filename)
+
+        evals, evecs = super().eigensys(evals_count)
+        evecs = np.column_stack([utils.standardize_phases(v) for v in evecs.T])
+        if filename or return_spectrumdata:
+            data = storage.SpectrumData(evals, self.get_initdata(), state_table=evecs)
+            if filename:
+                data.filewrite(filename)
+            if return_spectrumdata:
+                return data
+        return evals, evecs
 
     def _esys_calc(self, evals_count: int) -> tuple[ndarray, ndarray]:
         """Return the lowest ``evals_count`` eigenvalues and corresponding eigenvectors.

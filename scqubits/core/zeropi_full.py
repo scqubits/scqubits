@@ -437,7 +437,9 @@ class FullZeroPi(base.QubitBaseClass, serializers.Serializable, NoisyFullZeroPi)
         is chosen, Hamiltonian has dimensions of m x m, for m given eigenvectors.
         """
         zeropi_dim = self.zeropi_cutoff
-        zeropi_evals, zeropi_evecs = self._zeropi.eigensys(evals_count=zeropi_dim)
+        zeropi_evals, zeropi_evecs = self._zeropi.eigensys(
+            evals_count=zeropi_dim, standardize_phase=True
+        )
         zeropi_diag_hamiltonian = sparse.dia_matrix(
             (zeropi_dim, zeropi_dim), dtype=np.complex128
         )
@@ -617,7 +619,9 @@ class FullZeroPi(base.QubitBaseClass, serializers.Serializable, NoisyFullZeroPi)
         zeta_dim = self.zeta_cutoff
 
         if zeropi_evecs is None:
-            _, zeropi_evecs = self._zeropi.eigensys(evals_count=zeropi_dim)
+            _, zeropi_evecs = self._zeropi.eigensys(
+                evals_count=zeropi_dim, standardize_phase=True
+            )
 
         op_eigen_basis = sparse.dia_matrix(
             (zeropi_dim, zeropi_dim), dtype=np.complex128
@@ -881,7 +885,9 @@ class FullZeroPi(base.QubitBaseClass, serializers.Serializable, NoisyFullZeroPi)
         if evals_count is None:
             evals_count = self._zeropi.truncated_dim
         if zeropi_states is None:
-            _, zeropi_states = self._zeropi.eigensys(evals_count=evals_count)
+            _, zeropi_states = self._zeropi.eigensys(
+                evals_count=evals_count, standardize_phase=True
+            )
         return self.g_phi_coupling_matrix(zeropi_states) + self.g_theta_coupling_matrix(
             zeropi_states
         )
