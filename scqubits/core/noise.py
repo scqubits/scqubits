@@ -741,7 +741,6 @@ class NoisySystem(ABC):
         common_noise_options: dict | None = None,
         esys: tuple[ndarray, ndarray] | None = None,
         get_rate: bool = False,
-        **kwargs,
     ) -> float:
         r"""Calculate the effective :math:`T_1` time (or rate).
 
@@ -768,7 +767,10 @@ class NoisySystem(ABC):
             channels to include; if ``None``, the noise channels returned by
             :meth:`supported_noise_channels` are used.
         common_noise_options:
-            common options used when calculating coherence times.
+            common options used when calculating coherence times, including the
+            transition indices ``i`` and ``j``. Unlike the per-channel methods,
+            this method takes no other keyword arguments; an unrecognized one
+            raises ``TypeError`` rather than being ignored.
         esys:
             spectral data used during noise calculations.
         get_rate:
