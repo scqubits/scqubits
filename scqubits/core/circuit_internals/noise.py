@@ -675,6 +675,7 @@ class NoisyCircuit(NoisySystem, ABC):
             total:
                 if False return a time/rate associated with a transition from state i to state j.
                 if True return a time/rate associated with both i to j and j to i transitions
+                Use ``total=False`` when a single direction is wanted; see :meth:`t1`.
             esys:
                 evals, evecs tuple
             get_rate:
@@ -903,6 +904,7 @@ class NoisyCircuit(NoisySystem, ABC):
             total:
                 if False return a time/rate associated with a transition from state i to state j.
                 if True return a time/rate associated with both i to j and j to i transitions
+                Use ``total=False`` when a single direction is wanted; see :meth:`t1`.
             esys:
                 evals, evecs tuple
             get_rate:
@@ -979,6 +981,7 @@ class NoisyCircuit(NoisySystem, ABC):
             total:
                 if False return a time/rate associated with a transition from state i to state j.
                 if True return a time/rate associated with both i to j and j to i transitions
+                Use ``total=False`` when a single direction is wanted; see :meth:`t1`.
             esys:
                 evals, evecs tuple
             get_rate:
@@ -1094,6 +1097,7 @@ class NoisyCircuit(NoisySystem, ABC):
                 total:
                     if False return a time/rate associated with a transition from state i to state j.
                     if True return a time/rate associated with both i to j and j to i transitions
+                    Use ``total=False`` when a single direction is wanted; see :meth:`t1`.
                 esys:
                     evals, evecs tuple
                 get_rate:
@@ -1164,6 +1168,7 @@ class NoisyCircuit(NoisySystem, ABC):
                     state j.
                     if True return a time/rate associated with both i to j and j
                     to i transitions
+                    Use ``total=False`` when a single direction is wanted; see :meth:`t1`.
                 esys:
                     evals, evecs tuple
                 get_rate:
@@ -1288,6 +1293,7 @@ class NoisyCircuit(NoisySystem, ABC):
             total:
                 if False return a time/rate associated with a transition from state i to state j.
                 if True return a time/rate associated with both i to j and j to i transitions
+                Use ``total=False`` when a single direction is wanted; see :meth:`t1`.
             esys:
                 evals, evecs tuple
             get_rate:
@@ -1397,6 +1403,7 @@ class NoisyCircuit(NoisySystem, ABC):
                 state j.
                 if True return a time/rate associated with both i to j and j
                 to i transitions
+                Use ``total=False`` when a single direction is wanted; see :meth:`t1`.
             esys:
                 evals, evecs tuple
             get_rate:
@@ -1499,6 +1506,7 @@ class NoisyCircuit(NoisySystem, ABC):
             total:
                 if False return a time/rate associated with a transition from state i to state j.
                 if True return a time/rate associated with both i to j and j to i transitions
+                Use ``total=False`` when a single direction is wanted; see :meth:`t1`.
             esys:
                 evals, evecs tuple
             get_rate:
@@ -1598,6 +1606,7 @@ class NoisyCircuit(NoisySystem, ABC):
             total:
                 if False return a time/rate associated with a transition from state i to state j.
                 if True return a time/rate associated with both i to j and j to i transitions
+                Use ``total=False`` when a single direction is wanted; see :meth:`t1`.
             esys:
                 evals, evecs tuple
             get_rate:
@@ -1699,6 +1708,7 @@ class NoisyCircuit(NoisySystem, ABC):
             total:
                 if False return a time/rate associated with a transition from state i to state j.
                 if True return a time/rate associated with both i to j and j to i transitions
+                Use ``total=False`` when a single direction is wanted; see :meth:`t1`.
             esys:
                 evals, evecs tuple
             get_rate:

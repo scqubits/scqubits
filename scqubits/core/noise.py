@@ -1237,7 +1237,13 @@ class NoisySystem(ABC):
         total:
             if ``False``, return a time/rate associated with the ``i -> j``
             transition only; if ``True``, sum the ``i -> j`` and ``j -> i``
-            contributions.
+            contributions. The sum is the quantity that enters a :math:`T_1`
+            time. A Lindblad jump operator carries a single direction, so
+            ``total=False`` is the setting a directional collapse operator
+            needs. The upward contribution relative to the downward one is the
+            Boltzmann factor :math:`e^{-\hbar\omega/k_B T}`: negligible at
+            transmon-scale splittings, and of order 10% for a low-frequency
+            fluxonium at the default temperature.
         esys:
             ``(evals, evecs)`` tuple.
         get_rate:
@@ -1329,7 +1335,8 @@ class NoisySystem(ABC):
         total:
             if ``False``, return a time/rate associated with the ``i -> j``
             transition only; if ``True``, sum the ``i -> j`` and ``j -> i``
-            contributions.
+            contributions. Use ``total=False`` when a single direction is
+            wanted; see :meth:`t1`.
         esys:
             ``(evals, evecs)`` tuple.
         get_rate:
@@ -1433,7 +1440,8 @@ class NoisySystem(ABC):
         total:
             if ``False``, return a time/rate associated with the ``i -> j``
             transition only; if ``True``, sum the ``i -> j`` and ``j -> i``
-            contributions.
+            contributions. Use ``total=False`` when a single direction is
+            wanted; see :meth:`t1`.
         esys:
             ``(evals, evecs)`` tuple.
         get_rate:
@@ -1524,7 +1532,8 @@ class NoisySystem(ABC):
         total:
             if ``False``, return a time/rate associated with the ``i -> j``
             transition only; if ``True``, sum the ``i -> j`` and ``j -> i``
-            contributions.
+            contributions. Use ``total=False`` when a single direction is
+            wanted; see :meth:`t1`.
         esys:
             ``(evals, evecs)`` tuple.
         get_rate:
@@ -1611,7 +1620,8 @@ class NoisySystem(ABC):
         total:
             if ``False``, return a time/rate associated with the ``i -> j``
             transition only; if ``True``, sum the ``i -> j`` and ``j -> i``
-            contributions.
+            contributions. Use ``total=False`` when a single direction is
+            wanted; see :meth:`t1`.
         esys:
             ``(evals, evecs)`` tuple.
         get_rate:
@@ -1732,7 +1742,8 @@ class NoisySystem(ABC):
         total:
             if ``False``, return a time/rate associated with the ``i -> j``
             transition only; if ``True``, sum the ``i -> j`` and ``j -> i``
-            contributions.
+            contributions. Use ``total=False`` when a single direction is
+            wanted; see :meth:`t1`.
         esys:
             ``(evals, evecs)`` tuple.
         get_rate:
