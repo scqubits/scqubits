@@ -116,6 +116,15 @@ class TestCappedBlasThreads:
         for var in _BLAS_THREAD_ENV_VARS:
             assert var not in os.environ
 
+    def test_caps_accelerate_thread_count(self, monkeypatch):
+        # Apple Accelerate reads VECLIB_MAXIMUM_THREADS and none of the
+        # OpenBLAS/MKL/OpenMP variables, and threadpoolctl does not control it, so
+        # a cap that omits it leaves numpy's BLAS uncapped on macOS.
+        monkeypatch.delenv("VECLIB_MAXIMUM_THREADS", raising=False)
+        with _capped_blas_threads(2):
+            assert os.environ["VECLIB_MAXIMUM_THREADS"] == "2"
+        assert "VECLIB_MAXIMUM_THREADS" not in os.environ
+
     def test_restores_preexisting_value(self, monkeypatch):
         monkeypatch.setenv("OPENBLAS_NUM_THREADS", "7")
         with _capped_blas_threads(1):

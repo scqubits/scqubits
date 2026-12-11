@@ -34,11 +34,15 @@ LOGGER = logging.getLogger(__name__)
 _pool_signature: Optional[tuple] = None
 
 # Environment variables read by the common BLAS/OpenMP backends at numpy import.
+# Apple Accelerate reads VECLIB_MAXIMUM_THREADS and none of the others, and is not a
+# pool threadpoolctl can resize, so omitting it leaves numpy's BLAS uncapped wherever
+# numpy resolves to Accelerate.
 _BLAS_THREAD_ENV_VARS = (
     "OPENBLAS_NUM_THREADS",
     "MKL_NUM_THREADS",
     "OMP_NUM_THREADS",
     "NUMEXPR_NUM_THREADS",
+    "VECLIB_MAXIMUM_THREADS",
 )
 
 # The "BLAS-thread cap cannot take effect" warning is emitted at most once.
@@ -309,8 +313,10 @@ def _warn_blas_cap_ineffective(threads: int) -> None:
 
     Capping relies on either ``threadpoolctl`` (which retunes OpenBLAS/MKL/OpenMP
     in the parent before workers fork) or spawn-based workers that re-read the
-    environment. It cannot work when numpy's BLAS exposes no controller (e.g. Apple
-    Accelerate) or when workers are fork-based and ``threadpoolctl`` is unavailable.
+    environment. It cannot work when workers are fork-based and numpy's BLAS exposes
+    no runtime controller, which is the case for Apple Accelerate (its thread count
+    is read from the environment at import) and when ``threadpoolctl`` is
+    unavailable.
 
     Parameters
     ----------
@@ -332,12 +338,13 @@ def _warn_blas_cap_ineffective(threads: int) -> None:
         reason = (
             "workers are fork-based and 'threadpoolctl' is not installed; install it "
             "(pip install threadpoolctl), or export OPENBLAS_NUM_THREADS/MKL_NUM_THREADS "
-            "before importing scqubits"
+            "(VECLIB_MAXIMUM_THREADS for Apple Accelerate) before importing scqubits"
         )
     elif not threadpoolctl.threadpool_info():
         reason = (
-            "workers are fork-based and numpy's BLAS exposes no thread control; export "
-            "OPENBLAS_NUM_THREADS/MKL_NUM_THREADS before importing scqubits"
+            "workers are fork-based and numpy's BLAS exposes no runtime thread "
+            "control; export OPENBLAS_NUM_THREADS/MKL_NUM_THREADS "
+            "(VECLIB_MAXIMUM_THREADS for Apple Accelerate) before importing scqubits"
         )
     if reason:
         warnings.warn(
