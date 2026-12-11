@@ -108,14 +108,14 @@ MULTIPROC = "pathos"
 #   None             -- leave the environment untouched (opt out, e.g. if you
 #                       tune BLAS threads yourself).
 #
-# The cap reaches workers via the thread-count environment variables, which
-# spawn-based workers (macOS, Windows) re-read when they re-import numpy/scipy.
-# On Linux, where workers are fork-based, the cap relies on 'threadpoolctl'
-# retuning the already-loaded BLAS in the parent before the fork. It has no
-# effect on a BLAS that exposes no thread control (e.g. numpy on Apple
-# Accelerate), but scqubits' eigensolvers use scipy's OpenBLAS, which is
-# controllable. The cap is applied only while the worker pool is created; the
-# parent environment is restored afterwards.
+# The cap reaches workers via the thread-count environment variables
+# (including VECLIB_MAXIMUM_THREADS for Apple Accelerate), which spawn-based
+# workers (macOS, Windows) re-read when they re-import numpy/scipy. On Linux,
+# where workers are fork-based, the cap relies on 'threadpoolctl' retuning the
+# already-loaded BLAS in the parent before the fork (and has no effect if
+# threadpoolctl is absent or the loaded BLAS exposes no runtime control). The
+# cap is applied only while the worker pool is created; the parent environment
+# is restored afterwards.
 MULTIPROC_BLAS_THREADS: "int | str | None" = "auto"
 
 # Automatic sparse diagonalization --------------------------------------------------
