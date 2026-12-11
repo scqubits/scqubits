@@ -391,8 +391,8 @@ class NoisySystem(ABC):
         param_vals:
             parameter values to be plugged in.
         noise_channels:
-            channels to be plotted; if ``None``, the noise channels returned
-            by :meth:`supported_noise_channels` are used.
+            channels to include; if ``None``, the depolarizing (``t1``)
+            channels returned by :meth:`effective_noise_channels` are used.
         common_noise_options:
             common options used when calculating coherence times.
         spectrum_data:
@@ -546,8 +546,8 @@ class NoisySystem(ABC):
         param_vals:
             parameter values to be plugged in.
         noise_channels:
-            channels to be plotted; if ``None``, the noise channels returned
-            by :meth:`supported_noise_channels` are used.
+            channels to include; if ``None``, the noise channels returned by
+            :meth:`effective_noise_channels` are used.
         common_noise_options:
             common options used when calculating coherence times.
         spectrum_data:
@@ -665,8 +665,8 @@ class NoisySystem(ABC):
         Parameters
         ----------
         noise_channels:
-            channels to include; if ``None``, the noise channels returned by
-            :meth:`supported_noise_channels` are used.
+            channels to include, given as method names or ``(name, options)``
+            tuples.
         common_noise_options:
             common options used when calculating coherence times.
         esys:
@@ -764,13 +764,14 @@ class NoisySystem(ABC):
         Parameters
         ----------
         noise_channels:
-            channels to include; if ``None``, the noise channels returned by
-            :meth:`supported_noise_channels` are used.
+            channels to include; if ``None``, the depolarizing (``t1``)
+            channels returned by :meth:`effective_noise_channels` are used.
         common_noise_options:
-            common options used when calculating coherence times, including the
-            transition indices ``i`` and ``j``. Unlike the per-channel methods,
-            this method takes no other keyword arguments; an unrecognized one
-            raises ``TypeError`` rather than being ignored.
+            common options used when calculating coherence times, such as the
+            transition indices ``i`` and ``j``, temperature ``T``, or ``total``.
+            Unlike the per-channel methods, this method does not accept channel
+            options as direct keyword arguments; unrecognized keyword arguments
+            raise ``TypeError``.
         esys:
             spectral data used during noise calculations.
         get_rate:
@@ -778,9 +779,10 @@ class NoisySystem(ABC):
 
         Returns
         -------
-        decoherence time in the units reported by ``scqubits.get_units_time_label()``
-        (ns by default; the :math:`2\pi` factor is already applied), or rate in inverse
-        units.
+        time or rate
+            decoherence time in the units reported by
+            ``scqubits.get_units_time_label()`` (ns by default; the :math:`2\pi` factor
+            is already applied), or rate in inverse units.
         """
         common_noise_options = (
             {} if common_noise_options is None else common_noise_options
@@ -871,9 +873,13 @@ class NoisySystem(ABC):
         ----------
         noise_channels:
             channels to include; if ``None``, the noise channels returned by
-            :meth:`supported_noise_channels` are used.
+            :meth:`effective_noise_channels` are used.
         common_noise_options:
-            common options used when calculating coherence times.
+            common options used when calculating coherence times, such as the
+            transition indices ``i`` and ``j``, temperature ``T``, or ``total``.
+            Unlike the per-channel methods, this method does not accept channel
+            options as direct keyword arguments; unrecognized keyword arguments
+            raise ``TypeError``.
         esys:
             spectral data used during noise calculations.
         get_rate:
@@ -1240,10 +1246,14 @@ class NoisySystem(ABC):
             contributions. The sum is the quantity that enters a :math:`T_1`
             time. A Lindblad jump operator carries a single direction, so
             ``total=False`` is the setting a directional collapse operator
-            needs. The upward contribution relative to the downward one is the
-            Boltzmann factor :math:`e^{-\hbar\omega/k_B T}`: negligible at
-            transmon-scale splittings, and of order 10% for a low-frequency
-            fluxonium at the default temperature.
+            needs. For a bath in thermal equilibrium, the upward contribution
+            relative to the downward one is the Boltzmann factor
+            :math:`e^{-\hbar|\omega| / (k_B T)}`: negligible at transmon-scale
+            splittings, but significant when the transition frequency
+            :math:`|\omega| / (2\pi)` is comparable to or below
+            :math:`k_B T / h \approx 0.31\,\text{GHz}` at the default
+            temperature (:math:`T = 15\,\text{mK}`), as in a low-frequency
+            fluxonium.
         esys:
             ``(evals, evecs)`` tuple.
         get_rate:
