@@ -471,6 +471,7 @@ class NoisySystem(ABC):
                         spectrum_data.energy_table[param_idx, :],
                         spectrum_data.state_table[param_idx],  # type: ignore[index]
                     ),
+                    get_rate=get_rate,
                 )
                 for param_idx, param_val in enumerate(param_vals)
             ]

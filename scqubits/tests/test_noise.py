@@ -11,6 +11,7 @@
 #    LICENSE file in the root directory of this source tree.
 ############################################################################
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 import scipy as sp
@@ -480,3 +481,76 @@ class TestNoiseBranches:
         assert np.isclose(actual, expected, rtol=1e-10, atol=0)
         assert np.isclose(actual * actual_time, 1.0, rtol=1e-10, atol=0)
         assert np.isclose(actual_mixed, expected_mixed, rtol=1e-10, atol=0)
+
+    @pytest.mark.parametrize(
+        "plot_method, calc_method",
+        [
+            ("plot_t1_effective_vs_paramvals", "t1_effective"),
+            ("plot_t2_effective_vs_paramvals", "t2_effective"),
+        ],
+    )
+    def test_plot_effective_vs_paramvals_respects_get_rate(
+        self, tunable_transmon, plot_method, calc_method
+    ):
+        orig_flux = tunable_transmon.flux
+        param_vals = np.array([0.02, 0.04, 0.06])
+        spectrum_data = tunable_transmon.get_spectrum_vs_paramvals(
+            "flux",
+            param_vals,
+            evals_count=3,
+            subtract_ground=True,
+            get_eigenstates=True,
+            num_cpus=1,
+        )
+        expected_times = np.array(
+            [
+                getattr(tunable_transmon.set_and_return("flux", val), calc_method)(
+                    esys=(
+                        spectrum_data.energy_table[idx, :],
+                        spectrum_data.state_table[idx],
+                    ),
+                    get_rate=False,
+                )
+                for idx, val in enumerate(param_vals)
+            ]
+        )
+        expected_rates = np.array(
+            [
+                getattr(tunable_transmon.set_and_return("flux", val), calc_method)(
+                    esys=(
+                        spectrum_data.energy_table[idx, :],
+                        spectrum_data.state_table[idx],
+                    ),
+                    get_rate=True,
+                )
+                for idx, val in enumerate(param_vals)
+            ]
+        )
+        tunable_transmon.flux = orig_flux
+
+        fig_time, ax_time = getattr(tunable_transmon, plot_method)(
+            "flux",
+            param_vals,
+            spectrum_data=spectrum_data,
+            get_rate=False,
+            num_cpus=1,
+        )
+        fig_rate, ax_rate = getattr(tunable_transmon, plot_method)(
+            "flux",
+            param_vals,
+            spectrum_data=spectrum_data,
+            get_rate=True,
+            num_cpus=1,
+        )
+        try:
+            y_time = ax_time.get_lines()[0].get_ydata()
+            y_rate = ax_rate.get_lines()[0].get_ydata()
+            assert np.allclose(y_time, expected_times, rtol=1e-10, atol=0)
+            assert np.allclose(y_rate, expected_rates, rtol=1e-10, atol=0)
+            assert np.allclose(y_time * y_rate, 1.0, rtol=1e-10, atol=0)
+            assert ax_time.get_ylabel() == scqubits.get_units_time_label()
+            assert ax_rate.get_ylabel() == ""
+            assert tunable_transmon.flux == orig_flux
+        finally:
+            plt.close(fig_time)
+            plt.close(fig_rate)
