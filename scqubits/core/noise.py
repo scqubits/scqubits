@@ -1262,11 +1262,13 @@ class NoisySystem(ABC):
             if not _t1_default_warning_given_flag:
                 warnings.warn(
                     "By default all methods that involve calculations of the "
-                    "t1 coherence times/rates, return a sum of upward (i.e., excitation), "
+                    "t1 coherence times/rates return a sum of upward (i.e., excitation) "
                     "and downward (i.e., relaxation) rates. To change this behavior, "
-                    "parameter total=False can be passed to any t1-related coherence "
-                    "methods. With total=False, only a one-directional transition between "
-                    "levels i and j is used to calculate the required t1 time or rate.\n"
+                    "pass total=False to individual t1 channel methods, or "
+                    "common_noise_options={'total': False} to t1_effective, "
+                    "t2_effective, and coherence plotting methods. With total=False, "
+                    "only a one-directional transition from level i to level j is "
+                    "used to calculate the required t1 time or rate.\n"
                     "See documentation for details.\n"
                     "This warning can be disabled by executing:\n"
                     "scqubits.settings.T1_DEFAULT_WARNING=False\n",
