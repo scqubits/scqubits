@@ -249,6 +249,7 @@ class NoisyCos2PhiQubit(NoisySystem, ABC):
             j=j,
             noise_op=noise_op1,
             spectral_density=spectral_density1,
+            T=T,
             total=total,
             esys=esys,
             get_rate=True,
@@ -258,15 +259,17 @@ class NoisyCos2PhiQubit(NoisySystem, ABC):
             j=j,
             noise_op=noise_op2,
             spectral_density=spectral_density2,
+            T=T,
             total=total,
             esys=esys,
             get_rate=True,
         )
 
+        total_rate = rate_1 + rate_2
         if get_rate:
-            return rate_1 + rate_2
+            return total_rate
         else:
-            return 1 / (rate_1 + rate_2)
+            return 1 / total_rate if total_rate != 0 else np.inf
 
     def t1_capacitive(  # type: ignore[override]
         self,
@@ -394,6 +397,7 @@ class NoisyCos2PhiQubit(NoisySystem, ABC):
             j=j,
             noise_op=noise_op1,
             spectral_density=spectral_density1,
+            T=T,
             total=total,
             esys=esys,
             get_rate=True,
@@ -403,15 +407,17 @@ class NoisyCos2PhiQubit(NoisySystem, ABC):
             j=j,
             noise_op=noise_op2,
             spectral_density=spectral_density2,
+            T=T,
             total=total,
             esys=esys,
             get_rate=True,
         )
 
+        total_rate = rate_1 + rate_2
         if get_rate:
-            return rate_1 + rate_2
+            return total_rate
         else:
-            return 1 / (rate_1 + rate_2)
+            return 1 / total_rate if total_rate != 0 else np.inf
 
     def t1_purcell(
         self,
@@ -508,6 +514,7 @@ class NoisyCos2PhiQubit(NoisySystem, ABC):
             j=j,
             noise_op=noise_op,
             spectral_density=spectral_density,
+            T=T,
             total=total,
             esys=esys,
             get_rate=get_rate,

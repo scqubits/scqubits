@@ -11,6 +11,8 @@
 #    LICENSE file in the root directory of this source tree.
 ############################################################################
 
+import warnings
+
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
@@ -194,6 +196,24 @@ def transmon():
 @pytest.fixture
 def tunable_transmon():
     return TunableTransmon(EJmax=20.0, EC=0.5, d=0.00, flux=0.04, ng=0.3, ncut=150)
+
+
+@pytest.fixture
+def cos2phi_qubit():
+    return Cos2PhiQubit(
+        EJ=15.0,
+        ECJ=2.0,
+        EC=0.04,
+        EL=1.0,
+        dCJ=0.05,
+        dL=0.08,
+        dEJ=0.02,
+        flux=0.2,
+        ng=0.1,
+        ncut=4,
+        zeta_cut=15,
+        phi_cut=4,
+    )
 
 
 class TestNoiseHelpers:
@@ -554,3 +574,44 @@ class TestNoiseBranches:
         finally:
             plt.close(fig_time)
             plt.close(fig_rate)
+
+    @pytest.mark.parametrize(
+        "channel",
+        ["t1_inductive", "t1_capacitive", "t1_purcell"],
+    )
+    def test_cos2phi_t1_channels_respect_temperature(self, cos2phi_qubit, channel):
+        T = 0.5
+        esys = cos2phi_qubit.eigensys(evals_count=3)
+        evals = esys[0]
+        method = getattr(cos2phi_qubit, channel)
+
+        rate_default_T = method(i=1, j=0, total=False, esys=esys, get_rate=True)
+        rate_down = method(i=1, j=0, T=T, total=False, esys=esys, get_rate=True)
+        rate_up = method(i=0, j=1, T=T, total=False, esys=esys, get_rate=True)
+        rate_total = method(i=1, j=0, T=T, total=True, esys=esys, get_rate=True)
+
+        boltzmann = np.exp(-calc_therm_ratio(2 * np.pi * (evals[1] - evals[0]), T))
+        assert rate_down > 0 and rate_up > 0
+        assert not np.isclose(rate_down, rate_default_T, rtol=1e-2, atol=0)
+        assert np.isclose(rate_up / rate_down, boltzmann, rtol=1e-10, atol=0)
+        assert np.isclose(rate_down + rate_up, rate_total, rtol=1e-10, atol=0)
+
+    @pytest.mark.parametrize(
+        "channel, q_param",
+        [
+            ("t1_inductive", "Q_ind"),
+            ("t1_capacitive", "Q_cap"),
+            ("t1_purcell", "Q_cap"),
+        ],
+    )
+    def test_cos2phi_t1_zero_rate_returns_inf_without_warning(
+        self, cos2phi_qubit, channel, q_param
+    ):
+        esys = cos2phi_qubit.eigensys(evals_count=3)
+        method = getattr(cos2phi_qubit, channel)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            rate = method(**{q_param: np.inf}, esys=esys, get_rate=True)
+            time = method(**{q_param: np.inf}, esys=esys, get_rate=False)
+        assert rate == 0.0
+        assert time == np.inf
