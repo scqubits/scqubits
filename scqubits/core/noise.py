@@ -741,7 +741,6 @@ class NoisySystem(ABC):
         common_noise_options: dict | None = None,
         esys: tuple[ndarray, ndarray] | None = None,
         get_rate: bool = False,
-        **kwargs,
     ) -> float:
         r"""Calculate the effective :math:`T_1` time (or rate).
 
@@ -768,7 +767,10 @@ class NoisySystem(ABC):
             channels to include; if ``None``, the noise channels returned by
             :meth:`supported_noise_channels` are used.
         common_noise_options:
-            common options used when calculating coherence times.
+            common options used when calculating coherence times, including the
+            transition indices ``i`` and ``j``. Unlike the per-channel methods,
+            this method takes no other keyword arguments; an unrecognized one
+            raises ``TypeError`` rather than being ignored.
         esys:
             spectral data used during noise calculations.
         get_rate:
@@ -776,8 +778,9 @@ class NoisySystem(ABC):
 
         Returns
         -------
-        decoherence time in units of :math:`2\pi` (system units), or rate
-        in inverse units.
+        decoherence time in the units reported by ``scqubits.get_units_time_label()``
+        (ns by default; the :math:`2\pi` factor is already applied), or rate in inverse
+        units.
         """
         common_noise_options = (
             {} if common_noise_options is None else common_noise_options
@@ -878,8 +881,10 @@ class NoisySystem(ABC):
 
         Returns
         -------
-        decoherence time in units of :math:`2\pi` (system units), or
-        rate in inverse units.
+        time or rate
+            decoherence time in the units reported by
+            ``scqubits.get_units_time_label()`` (ns by default; the :math:`2\pi` factor
+            is already applied), or rate in inverse units.
         """
         common_noise_options = (
             {} if common_noise_options is None else common_noise_options
@@ -996,8 +1001,10 @@ class NoisySystem(ABC):
 
         Returns
         -------
-        decoherence time in units of :math:`2\pi` (system units),
-        or rate in inverse units.
+        time or rate
+            decoherence time in the units reported by
+            ``scqubits.get_units_time_label()`` (ns by default; the :math:`2\pi` factor
+            is already applied), or rate in inverse units.
         """
         # Sanity check
         if i == j or i < 0 or j < 0:
@@ -1071,8 +1078,10 @@ class NoisySystem(ABC):
 
         Returns
         -------
-        decoherence time in units of :math:`2\pi` (system units), or
-        rate in inverse units.
+        time or rate
+            decoherence time in the units reported by
+            ``scqubits.get_units_time_label()`` (ns by default; the :math:`2\pi` factor
+            is already applied), or rate in inverse units.
         """
 
         if "tphi_1_over_f_flux" not in self.supported_noise_channels():
@@ -1117,8 +1126,10 @@ class NoisySystem(ABC):
 
         Returns
         -------
-        decoherence time in units of :math:`2\pi` (system units), or
-        rate in inverse units.
+        time or rate
+            decoherence time in the units reported by
+            ``scqubits.get_units_time_label()`` (ns by default; the :math:`2\pi` factor
+            is already applied), or rate in inverse units.
         """
 
         if "tphi_1_over_f_cc" not in self.supported_noise_channels():
@@ -1163,8 +1174,10 @@ class NoisySystem(ABC):
 
         Returns
         -------
-        decoherence time in units of :math:`2\pi` (system units), or rate
-        in inverse units.
+        time or rate
+            decoherence time in the units reported by
+            ``scqubits.get_units_time_label()`` (ns by default; the :math:`2\pi` factor
+            is already applied), or rate in inverse units.
         """
         if "tphi_1_over_f_ng" not in self.supported_noise_channels():
             raise RuntimeError(
@@ -1224,7 +1237,13 @@ class NoisySystem(ABC):
         total:
             if ``False``, return a time/rate associated with the ``i -> j``
             transition only; if ``True``, sum the ``i -> j`` and ``j -> i``
-            contributions.
+            contributions. The sum is the quantity that enters a :math:`T_1`
+            time. A Lindblad jump operator carries a single direction, so
+            ``total=False`` is the setting a directional collapse operator
+            needs. The upward contribution relative to the downward one is the
+            Boltzmann factor :math:`e^{-\hbar\omega/k_B T}`: negligible at
+            transmon-scale splittings, and of order 10% for a low-frequency
+            fluxonium at the default temperature.
         esys:
             ``(evals, evecs)`` tuple.
         get_rate:
@@ -1232,8 +1251,10 @@ class NoisySystem(ABC):
 
         Returns
         -------
-        decoherence time in units of :math:`2\pi` (system units), or rate
-        in inverse units.
+        time or rate
+            decoherence time in the units reported by
+            ``scqubits.get_units_time_label()`` (ns by default; the :math:`2\pi` factor
+            is already applied), or rate in inverse units.
         """
 
         if settings.T1_DEFAULT_WARNING:
@@ -1314,7 +1335,8 @@ class NoisySystem(ABC):
         total:
             if ``False``, return a time/rate associated with the ``i -> j``
             transition only; if ``True``, sum the ``i -> j`` and ``j -> i``
-            contributions.
+            contributions. Use ``total=False`` when a single direction is
+            wanted; see :meth:`t1`.
         esys:
             ``(evals, evecs)`` tuple.
         get_rate:
@@ -1326,8 +1348,10 @@ class NoisySystem(ABC):
 
         Returns
         -------
-        decoherence time in units of :math:`2\pi` (system units), or rate
-        in inverse units.
+        time or rate
+            decoherence time in the units reported by
+            ``scqubits.get_units_time_label()`` (ns by default; the :math:`2\pi` factor
+            is already applied), or rate in inverse units.
         """
         if "t1_capacitive" not in self.supported_noise_channels():
             raise RuntimeError(
@@ -1416,7 +1440,8 @@ class NoisySystem(ABC):
         total:
             if ``False``, return a time/rate associated with the ``i -> j``
             transition only; if ``True``, sum the ``i -> j`` and ``j -> i``
-            contributions.
+            contributions. Use ``total=False`` when a single direction is
+            wanted; see :meth:`t1`.
         esys:
             ``(evals, evecs)`` tuple.
         get_rate:
@@ -1426,7 +1451,10 @@ class NoisySystem(ABC):
 
         Returns
         -------
-        decoherence time in units of :math:`2\pi` (system units), or rate in inverse units.
+        time or rate
+            decoherence time in the units reported by
+            ``scqubits.get_units_time_label()`` (ns by default; the :math:`2\pi` factor
+            is already applied), or rate in inverse units.
         """
         if "t1_charge_impedance" not in self.supported_noise_channels():
             raise RuntimeError(
@@ -1504,7 +1532,8 @@ class NoisySystem(ABC):
         total:
             if ``False``, return a time/rate associated with the ``i -> j``
             transition only; if ``True``, sum the ``i -> j`` and ``j -> i``
-            contributions.
+            contributions. Use ``total=False`` when a single direction is
+            wanted; see :meth:`t1`.
         esys:
             ``(evals, evecs)`` tuple.
         get_rate:
@@ -1515,8 +1544,10 @@ class NoisySystem(ABC):
 
         Returns
         -------
-        decoherence time in units of :math:`2\pi` (system units),
-        or rate in inverse units.
+        time or rate
+            decoherence time in the units reported by
+            ``scqubits.get_units_time_label()`` (ns by default; the :math:`2\pi` factor
+            is already applied), or rate in inverse units.
         """
         if "t1_flux_bias_line" not in self.supported_noise_channels():
             raise RuntimeError(
@@ -1589,7 +1620,8 @@ class NoisySystem(ABC):
         total:
             if ``False``, return a time/rate associated with the ``i -> j``
             transition only; if ``True``, sum the ``i -> j`` and ``j -> i``
-            contributions.
+            contributions. Use ``total=False`` when a single direction is
+            wanted; see :meth:`t1`.
         esys:
             ``(evals, evecs)`` tuple.
         get_rate:
@@ -1601,8 +1633,10 @@ class NoisySystem(ABC):
 
         Returns
         -------
-        decoherence time in units of :math:`2\pi` (system units), or rate
-        in inverse units.
+        time or rate
+            decoherence time in the units reported by
+            ``scqubits.get_units_time_label()`` (ns by default; the :math:`2\pi` factor
+            is already applied), or rate in inverse units.
         """
         if "t1_inductive" not in self.supported_noise_channels():
             raise RuntimeError(
@@ -1708,7 +1742,8 @@ class NoisySystem(ABC):
         total:
             if ``False``, return a time/rate associated with the ``i -> j``
             transition only; if ``True``, sum the ``i -> j`` and ``j -> i``
-            contributions.
+            contributions. Use ``total=False`` when a single direction is
+            wanted; see :meth:`t1`.
         esys:
             ``(evals, evecs)`` tuple.
         get_rate:
@@ -1719,7 +1754,10 @@ class NoisySystem(ABC):
 
         Returns
         -------
-        decoherence time in units of :math:`2\pi` (system units), or rate in inverse units.
+        time or rate
+            decoherence time in the units reported by
+            ``scqubits.get_units_time_label()`` (ns by default; the :math:`2\pi` factor
+            is already applied), or rate in inverse units.
         """
         if "t1_quasiparticle_tunneling" not in self.supported_noise_channels():
             raise RuntimeError(
