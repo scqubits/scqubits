@@ -340,10 +340,143 @@ class TestNoiseBranches:
         with pytest.raises(TypeError):
             transmon.t1_effective(i=2, j=1)
 
-    def test_t1_effective_transition_indices_change_the_rate(self, transmon):
-        esys = transmon.eigensys(evals_count=4)
-        rate_default = transmon.t1_effective(esys=esys, get_rate=True)
-        rate_2_to_1 = transmon.t1_effective(
-            common_noise_options={"i": 2, "j": 1}, esys=esys, get_rate=True
+    def test_t1_effective_higher_levels_directionality_and_autosizing(
+        self, tunable_transmon
+    ):
+        # On 3 <-> 1, both effective t1 channels (t1_capacitive and
+        # t1_flux_bias_line) contribute visibly; T=1.0 K gives an ~0.49
+        # Boltzmann ratio so upward/downward and total=False/True separate cleanly.
+        T = 1.0
+        esys = tunable_transmon.eigensys(evals_count=5)
+        evals = esys[0]
+        t1_channels = [
+            c for c in tunable_transmon.effective_noise_channels() if c.startswith("t1")
+        ]
+        assert len(t1_channels) >= 2
+
+        expected_down = sum(
+            getattr(tunable_transmon, c)(
+                i=3, j=1, T=T, total=False, esys=esys, get_rate=True
+            )
+            for c in t1_channels
         )
-        assert not np.isclose(rate_default, rate_2_to_1)
+        expected_up = sum(
+            getattr(tunable_transmon, c)(
+                i=1, j=3, T=T, total=False, esys=esys, get_rate=True
+            )
+            for c in t1_channels
+        )
+
+        # Call with esys=None to verify auto-sizing for both i > j and j > i.
+        rate_default = tunable_transmon.t1_effective(esys=esys, get_rate=True)
+        rate_down_explicit = tunable_transmon.t1_effective(
+            common_noise_options={"i": 3, "j": 1, "T": T, "total": False},
+            esys=esys,
+            get_rate=True,
+        )
+        rate_down = tunable_transmon.t1_effective(
+            common_noise_options={"i": 3, "j": 1, "T": T, "total": False},
+            get_rate=True,
+        )
+        rate_up = tunable_transmon.t1_effective(
+            common_noise_options={"i": 1, "j": 3, "T": T, "total": False},
+            get_rate=True,
+        )
+        rate_total_31 = tunable_transmon.t1_effective(
+            common_noise_options={"i": 3, "j": 1, "T": T, "total": True},
+            get_rate=True,
+        )
+        rate_total_13 = tunable_transmon.t1_effective(
+            common_noise_options={"i": 1, "j": 3, "T": T, "total": True},
+            get_rate=True,
+        )
+        time_down = tunable_transmon.t1_effective(
+            common_noise_options={"i": 3, "j": 1, "T": T, "total": False},
+            get_rate=False,
+        )
+
+        boltzmann = np.exp(-calc_therm_ratio(2 * np.pi * (evals[3] - evals[1]), T))
+        assert expected_down > 0 and expected_up > 0
+        assert not np.isclose(rate_default, rate_down, rtol=1e-3, atol=0)
+        assert np.isclose(rate_down_explicit, expected_down, rtol=1e-10, atol=0)
+        assert np.isclose(rate_down, expected_down, rtol=1e-10, atol=0)
+        assert np.isclose(rate_up, expected_up, rtol=1e-10, atol=0)
+        assert np.isclose(rate_up / rate_down, boltzmann, rtol=1e-10, atol=0)
+        assert np.isclose(rate_down + rate_up, rate_total_31, rtol=1e-10, atol=0)
+        assert np.isclose(rate_total_31, rate_total_13, rtol=1e-10, atol=0)
+        assert np.isclose(rate_down * time_down, 1.0, rtol=1e-10, atol=0)
+
+    def test_t1_effective_tuple_overrides_common_options_and_autosizes_esys(
+        self, tunable_transmon
+    ):
+        # common_opts only needs evals_count=3 (max_level=2), while the tuple
+        # channel needs evals_count=4 (j=3), overrides i/j/total, and inherits T.
+        common_opts = {"i": 2, "j": 0, "T": 1.0, "total": False}
+        common_opts_snapshot = common_opts.copy()
+        tuple_opts = {"i": 0, "j": 3, "total": True}
+        tuple_opts_snapshot = tuple_opts.copy()
+
+        actual = tunable_transmon.t1_effective(
+            noise_channels=["t1_flux_bias_line", ("t1_capacitive", tuple_opts)],
+            common_noise_options=common_opts,
+            get_rate=True,
+        )
+        esys = tunable_transmon.eigensys(evals_count=5)
+        rate_flx = tunable_transmon.t1_flux_bias_line(
+            i=2, j=0, T=1.0, total=False, esys=esys, get_rate=True
+        )
+        rate_cap = tunable_transmon.t1_capacitive(
+            i=0, j=3, T=1.0, total=True, esys=esys, get_rate=True
+        )
+        rate_cap_without_override = tunable_transmon.t1_capacitive(
+            i=2, j=0, T=1.0, total=False, esys=esys, get_rate=True
+        )
+
+        assert rate_flx > 0 and rate_cap > 0
+        assert not np.isclose(rate_cap, rate_cap_without_override, rtol=1e-2, atol=0)
+        assert np.isclose(actual, rate_flx + rate_cap, rtol=1e-10, atol=0)
+        assert common_opts == common_opts_snapshot
+        assert tuple_opts == tuple_opts_snapshot
+
+    def test_t2_effective_higher_levels_and_rejects_unrecognized_keyword(
+        self, tunable_transmon
+    ):
+        with pytest.raises(TypeError):
+            tunable_transmon.t2_effective(i=2, j=1)
+
+        opts = {"i": 2, "j": 1, "T": 1.0, "total": False}
+        esys = tunable_transmon.eigensys(evals_count=5)
+        expected = 0.0
+        for channel in tunable_transmon.effective_noise_channels():
+            if channel.startswith("t1"):
+                expected += 0.5 * getattr(tunable_transmon, channel)(
+                    esys=esys, get_rate=True, **opts
+                )
+            else:
+                expected += getattr(tunable_transmon, channel)(
+                    i=opts["i"], j=opts["j"], esys=esys, get_rate=True
+                )
+
+        # Call with esys=None to verify auto-sizing from common_noise_options
+        # (evals_count >= 3) and from per-channel tuple options (evals_count >= 4).
+        actual = tunable_transmon.t2_effective(common_noise_options=opts, get_rate=True)
+        actual_total = tunable_transmon.t2_effective(
+            common_noise_options={**opts, "total": True}, get_rate=True
+        )
+        actual_time = tunable_transmon.t2_effective(
+            common_noise_options=opts, get_rate=False
+        )
+        actual_mixed = tunable_transmon.t2_effective(
+            noise_channels=[("tphi_1_over_f_flux", {"i": 3, "j": 1}), "t1_capacitive"],
+            common_noise_options=opts,
+            get_rate=True,
+        )
+        expected_mixed = tunable_transmon.tphi_1_over_f_flux(
+            i=3, j=1, esys=esys, get_rate=True
+        ) + 0.5 * tunable_transmon.t1_capacitive(esys=esys, get_rate=True, **opts)
+
+        assert expected > 0
+        assert not np.isclose(actual, actual_total, rtol=1e-2, atol=0)
+        assert np.isclose(actual, expected, rtol=1e-10, atol=0)
+        assert np.isclose(actual * actual_time, 1.0, rtol=1e-10, atol=0)
+        assert np.isclose(actual_mixed, expected_mixed, rtol=1e-10, atol=0)
