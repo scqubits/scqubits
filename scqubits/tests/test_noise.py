@@ -332,3 +332,18 @@ class TestNoiseBranches:
         )
         assert rate_bidirectional >= rate_unidirectional
         assert rate_bidirectional > 0 and rate_unidirectional > 0
+
+    def test_t1_effective_rejects_unrecognized_keyword(self, transmon):
+        # A bare i/j is accepted by every per-channel method, so a caller reaches
+        # for it here too. It must not be swallowed: the transition indices belong
+        # in common_noise_options, and anything else is a mistake worth raising on.
+        with pytest.raises(TypeError):
+            transmon.t1_effective(i=2, j=1)
+
+    def test_t1_effective_transition_indices_change_the_rate(self, transmon):
+        esys = transmon.eigensys(evals_count=4)
+        rate_default = transmon.t1_effective(esys=esys, get_rate=True)
+        rate_2_to_1 = transmon.t1_effective(
+            common_noise_options={"i": 2, "j": 1}, esys=esys, get_rate=True
+        )
+        assert not np.isclose(rate_default, rate_2_to_1)

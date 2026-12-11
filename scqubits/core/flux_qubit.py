@@ -115,8 +115,9 @@ class NoisyFluxQubit(NoisySystem, ABC):
 
         Returns
         -------
-        decoherence time in units of :math:`2\pi` (system units),
-        or rate in inverse units.
+        decoherence time in the units reported by ``scqubits.get_units_time_label()``
+        (ns by default; the :math:`2\pi` factor is already applied), or rate in inverse
+        units.
         """
         if "tphi_1_over_f_cc1" not in self.supported_noise_channels():
             raise RuntimeError(
@@ -160,8 +161,9 @@ class NoisyFluxQubit(NoisySystem, ABC):
 
         Returns
         -------
-        :math:`T_{\phi}` time in units of :math:`2\pi` (system units),
-        or rate in inverse units.
+        :math:`T_{\phi}` time in the units reported by
+        ``scqubits.get_units_time_label()`` (ns by default; the :math:`2\pi` factor is
+        already applied), or rate in inverse units.
         """
         if "tphi_1_over_f_cc2" not in self.supported_noise_channels():
             raise RuntimeError(
@@ -205,8 +207,9 @@ class NoisyFluxQubit(NoisySystem, ABC):
 
         Returns
         -------
-        decoherence time in units of :math:`2\pi` (system units),
-        or rate in inverse units.
+        decoherence time in the units reported by ``scqubits.get_units_time_label()``
+        (ns by default; the :math:`2\pi` factor is already applied), or rate in inverse
+        units.
         """
         if "tphi_1_over_f_cc3" not in self.supported_noise_channels():
             raise RuntimeError(
@@ -253,8 +256,9 @@ class NoisyFluxQubit(NoisySystem, ABC):
 
         Returns
         -------
-        decoherence time in units of :math:`2\pi` (system units),
-        or rate in inverse units.
+        decoherence time in the units reported by ``scqubits.get_units_time_label()``
+        (ns by default; the :math:`2\pi` factor is already applied), or rate in inverse
+        units.
         """
         if "tphi_1_over_f_cc" not in self.supported_noise_channels():
             raise RuntimeError(

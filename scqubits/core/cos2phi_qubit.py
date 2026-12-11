@@ -148,8 +148,9 @@ class NoisyCos2PhiQubit(NoisySystem, ABC):
         Returns
         -------
         time or rate
-            decoherence time in units of :math:`2\pi` (system units), or rate in
-            inverse units.
+            decoherence time in the units reported by
+            ``scqubits.get_units_time_label()`` (ns by default; the :math:`2\pi` factor
+            is already applied), or rate in inverse units.
         """
         if "t1_inductive" not in self.supported_noise_channels():
             raise RuntimeError(
@@ -301,8 +302,9 @@ class NoisyCos2PhiQubit(NoisySystem, ABC):
         Returns
         -------
         time or rate
-            decoherence time in units of :math:`2\pi` (system units), or rate in
-            inverse units.
+            decoherence time in the units reported by
+            ``scqubits.get_units_time_label()`` (ns by default; the :math:`2\pi` factor
+            is already applied), or rate in inverse units.
         """
         if "t1_capacitive" not in self.supported_noise_channels():
             raise RuntimeError(
@@ -444,8 +446,9 @@ class NoisyCos2PhiQubit(NoisySystem, ABC):
         Returns
         -------
         time or rate
-            decoherence time in units of :math:`2\pi` (system units), or rate
-            in inverse units.
+            decoherence time in the units reported by
+            ``scqubits.get_units_time_label()`` (ns by default; the :math:`2\pi` factor
+            is already applied), or rate in inverse units.
         """
         if "t1_purcell" not in self.supported_noise_channels():
             raise RuntimeError(
