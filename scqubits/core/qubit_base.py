@@ -870,47 +870,53 @@ class QubitBaseClass(QuantumSystem, ABC):
         # gives a live progress bar that advances as each grid point completes --
         # in serial and parallel alike.
         target_map = get_map_method(num_cpus, total=len(param_vals))
-        if not get_eigenstates:
-            func_evals = functools.partial(
-                self._evals_for_paramval, param_name=param_name, evals_count=evals_count
-            )
-            eigenvalue_table = np.asarray(
-                list(
+        try:
+            if not get_eigenstates:
+                func_evals = functools.partial(
+                    self._evals_for_paramval,
+                    param_name=param_name,
+                    evals_count=evals_count,
+                )
+                eigenvalue_table = np.asarray(
+                    list(
+                        tqdm(
+                            target_map(func_evals, param_vals),
+                            total=len(param_vals),
+                            desc="Spectral data",
+                            leave=False,
+                            disable=tqdm_disable,
+                        )
+                    )
+                )
+                eigenstate_table = None
+            else:
+                func_esys = functools.partial(
+                    self._esys_for_paramval,
+                    param_name=param_name,
+                    evals_count=evals_count,
+                )
+                # Note that it is useful here that the outermost eigenstate object is
+                # a list, as for certain applications the necessary hilbert space
+                # dimension can vary with paramvals
+                eigensystem_mapdata = list(
                     tqdm(
-                        target_map(func_evals, param_vals),
+                        target_map(func_esys, param_vals),
                         total=len(param_vals),
                         desc="Spectral data",
                         leave=False,
                         disable=tqdm_disable,
                     )
                 )
-            )
-            eigenstate_table = None
-        else:
-            func_esys = functools.partial(
-                self._esys_for_paramval, param_name=param_name, evals_count=evals_count
-            )
-            # Note that it is useful here that the outermost eigenstate object is
-            # a list, as for certain applications the necessary hilbert space
-            # dimension can vary with paramvals
-            eigensystem_mapdata = list(
-                tqdm(
-                    target_map(func_esys, param_vals),
-                    total=len(param_vals),
-                    desc="Spectral data",
-                    leave=False,
-                    disable=tqdm_disable,
+                eigenvalue_table, eigenstate_table = recast_esys_mapdata(
+                    eigensystem_mapdata
                 )
-            )
-            eigenvalue_table, eigenstate_table = recast_esys_mapdata(
-                eigensystem_mapdata
-            )
+        finally:
+            setattr(self, param_name, previous_paramval)
 
         if subtract_ground:
             for param_index, _ in enumerate(param_vals):
                 eigenvalue_table[param_index] -= eigenvalue_table[param_index][0]
 
-        setattr(self, param_name, previous_paramval)
         specdata = SpectrumData(
             eigenvalue_table,
             self.get_initdata(),

@@ -549,6 +549,46 @@ class TestNoiseBranches:
         assert np.isclose(actual_mixed, expected_mixed, rtol=1e-10, atol=0)
 
     @pytest.mark.parametrize(
+        "plot_method",
+        [
+            "plot_coherence_vs_paramvals",
+            "plot_t1_effective_vs_paramvals",
+            "plot_t2_effective_vs_paramvals",
+        ],
+    )
+    @pytest.mark.parametrize("precomputed", [False, True])
+    def test_noise_plot_restores_flux_on_error(
+        self, tunable_transmon, plot_method, precomputed
+    ):
+        original_flux = tunable_transmon.flux
+        flux = np.array([0.0, 0.1, 0.2])
+        spectrum = None
+        if precomputed:
+            spectrum = tunable_transmon.get_spectrum_vs_paramvals(
+                "flux", flux, evals_count=2, get_eigenstates=True, num_cpus=1
+            )
+
+        def quality_factor(omega, T):
+            if tunable_transmon.flux == 0.1:
+                raise RuntimeError("Quality factor unavailable")
+            return 1e6
+
+        fig, ax = plt.subplots()
+        try:
+            with pytest.raises(RuntimeError, match="Quality factor unavailable"):
+                getattr(tunable_transmon, plot_method)(
+                    "flux",
+                    flux,
+                    noise_channels=[("t1_capacitive", {"Q_cap": quality_factor})],
+                    spectrum_data=spectrum,
+                    num_cpus=1,
+                    fig_ax=(fig, ax),
+                )
+            assert tunable_transmon.flux == original_flux
+        finally:
+            plt.close(fig)
+
+    @pytest.mark.parametrize(
         "direct, common, expected_rate, conflict",
         [
             (None, None, False, False),

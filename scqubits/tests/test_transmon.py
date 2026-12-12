@@ -41,6 +41,25 @@ def test_inherited_eigensys_phase_option(ncut):
     assert calls == [1, 1, 1]
 
 
+@pytest.mark.parametrize("get_eigenstates", [False, True])
+def test_spectrum_restores_ng_on_error(monkeypatch, get_eigenstates):
+    qbt = Transmon(EJ=15.0, EC=0.3, ng=0.25, ncut=10)
+    method = "eigensys" if get_eigenstates else "eigenvals"
+    solve = getattr(qbt, method)
+
+    def failing_solver(evals_count):
+        if qbt.ng == 0.1:
+            raise RuntimeError("Diagonalization failed")
+        return solve(evals_count)
+
+    monkeypatch.setattr(qbt, method, failing_solver)
+    with pytest.raises(RuntimeError, match="Diagonalization failed"):
+        qbt.get_spectrum_vs_paramvals(
+            "ng", np.array([0.0, 0.1, 0.2]), get_eigenstates=get_eigenstates, num_cpus=1
+        )
+    assert qbt.ng == 0.25
+
+
 @pytest.mark.usefixtures("num_cpus", "io_type")
 class TestTransmon(StandardTests):
     @classmethod

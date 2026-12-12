@@ -312,58 +312,59 @@ class NoisySystem(ABC):
         # remember current value of param_name
         current_val = getattr(self, param_name)
 
-        for channel_idx, noise_channel in enumerate(cast(list, noise_channels)):
-            if isinstance(noise_channel, str):
-                noise_channel_method = noise_channel
-                options = common_noise_options
-            elif isinstance(noise_channel, tuple):
-                noise_channel_method = noise_channel[0]
-                options = {**common_noise_options, **noise_channel[1]}
-            else:
-                raise ValueError(
-                    "The `noise_channels` argument should be one of {str, list of str,"
-                    " or list of tuples}."
-                )
-
-            noise_vals = np.asarray(
-                [
-                    getattr(
-                        self.set_and_return(param_name, param_val), noise_channel_method
-                    )(
-                        esys=(
-                            spectrum_data.energy_table[param_idx, :],
-                            spectrum_data.state_table[param_idx],  # type: ignore[index]
-                        ),
-                        **options,
+        try:
+            for channel_idx, noise_channel in enumerate(cast(list, noise_channels)):
+                if isinstance(noise_channel, str):
+                    noise_channel_method = noise_channel
+                    options = common_noise_options
+                elif isinstance(noise_channel, tuple):
+                    noise_channel_method = noise_channel[0]
+                    options = {**common_noise_options, **noise_channel[1]}
+                else:
+                    raise ValueError(
+                        "The `noise_channels` argument should be one of {str, list of str,"
+                        " or list of tuples}."
                     )
-                    for param_idx, param_val in enumerate(param_vals)
-                ]
-            )
-            ax = axes.ravel()[channel_idx] if len(noise_channels) > 1 else axes
-            channel_plot = plotting_options.copy()
-            channel_plot["fig_ax"] = fig, ax
-            channel_plot["title"] = noise_channel_method
-            plot_rate = options.get("get_rate", False)
-            if not plot_rate and scale == 1:
-                channel_plot.setdefault("ylabel", units.get_units_time_label())
-            plotting.data_vs_paramvals(
-                param_vals, scale * noise_vals, label_list=None, **channel_plot
-            )
-            # Check for negligible rates before applying the user's plot scale.
-            if np.all(noise_vals < 1e-12 if plot_rate else noise_vals > 1e12):
-                ax.get_lines()[0].set_color("0.8")
-                at = AnchoredText(
-                    "subdominant noise channel",
-                    frameon=False,
-                    loc="center",
+
+                noise_vals = np.asarray(
+                    [
+                        getattr(
+                            self.set_and_return(param_name, param_val),
+                            noise_channel_method,
+                        )(
+                            esys=(
+                                spectrum_data.energy_table[param_idx, :],
+                                spectrum_data.state_table[param_idx],  # type: ignore[index]
+                            ),
+                            **options,
+                        )
+                        for param_idx, param_val in enumerate(param_vals)
+                    ]
                 )
-                ax.add_artist(at)
+                ax = axes.ravel()[channel_idx] if len(noise_channels) > 1 else axes
+                channel_plot = plotting_options.copy()
+                channel_plot["fig_ax"] = fig, ax
+                channel_plot["title"] = noise_channel_method
+                plot_rate = options.get("get_rate", False)
+                if not plot_rate and scale == 1:
+                    channel_plot.setdefault("ylabel", units.get_units_time_label())
+                plotting.data_vs_paramvals(
+                    param_vals, scale * noise_vals, label_list=None, **channel_plot
+                )
+                # Check for negligible rates before applying the user's plot scale.
+                if np.all(noise_vals < 1e-12 if plot_rate else noise_vals > 1e12):
+                    ax.get_lines()[0].set_color("0.8")
+                    at = AnchoredText(
+                        "subdominant noise channel",
+                        frameon=False,
+                        loc="center",
+                    )
+                    ax.add_artist(at)
+        finally:
+            setattr(self, param_name, current_val)
 
         if len(noise_channels) > 1 and len(noise_channels) % 2:
             axes.ravel()[-1].set_axis_off()
-
-        # Set the parameter we varied to its initial value
-        setattr(self, param_name, current_val)
 
         fig.tight_layout()
         return fig, axes
@@ -485,26 +486,26 @@ class NoisySystem(ABC):
         current_val = getattr(self, param_name)
 
         # calculate the noise over the full param span in param_vals
-        noise_vals = np.asarray(
-            [
-                scale
-                * self.set_and_return(
-                    param_name, param_val
-                ).t1_effective(  # type: ignore[attr-defined]
-                    noise_channels=noise_channels,
-                    common_noise_options=common_noise_options,
-                    esys=(
-                        spectrum_data.energy_table[param_idx, :],
-                        spectrum_data.state_table[param_idx],  # type: ignore[index]
-                    ),
-                    get_rate=get_rate,
-                )
-                for param_idx, param_val in enumerate(param_vals)
-            ]
-        )
-
-        # Set the parameter we varied to its initial value
-        setattr(self, param_name, current_val)
+        try:
+            noise_vals = np.asarray(
+                [
+                    scale
+                    * self.set_and_return(
+                        param_name, param_val
+                    ).t1_effective(  # type: ignore[attr-defined]
+                        noise_channels=noise_channels,
+                        common_noise_options=common_noise_options,
+                        esys=(
+                            spectrum_data.energy_table[param_idx, :],
+                            spectrum_data.state_table[param_idx],  # type: ignore[index]
+                        ),
+                        get_rate=get_rate,
+                    )
+                    for param_idx, param_val in enumerate(param_vals)
+                ]
+            )
+        finally:
+            setattr(self, param_name, current_val)
 
         plotting_options = {
             "title": "t1_effective",
@@ -646,24 +647,24 @@ class NoisySystem(ABC):
         current_val = getattr(self, param_name)
 
         # calculate the noise over the full param span in param_vals
-        noise_vals = np.asarray(
-            [
-                scale
-                * self.set_and_return(param_name, v).t2_effective(  # type: ignore
-                    noise_channels=noise_channels,
-                    common_noise_options=common_noise_options,
-                    esys=(
-                        spectrum_data.energy_table[v_i, :],
-                        spectrum_data.state_table[v_i],  # type: ignore[index]
-                    ),
-                    get_rate=get_rate,
-                )
-                for v_i, v in enumerate(param_vals)
-            ]
-        )
-
-        # Set the parameter we varied to its initial value
-        setattr(self, param_name, current_val)
+        try:
+            noise_vals = np.asarray(
+                [
+                    scale
+                    * self.set_and_return(param_name, v).t2_effective(  # type: ignore
+                        noise_channels=noise_channels,
+                        common_noise_options=common_noise_options,
+                        esys=(
+                            spectrum_data.energy_table[v_i, :],
+                            spectrum_data.state_table[v_i],  # type: ignore[index]
+                        ),
+                        get_rate=get_rate,
+                    )
+                    for v_i, v in enumerate(param_vals)
+                ]
+            )
+        finally:
+            setattr(self, param_name, current_val)
 
         plotting_options = {
             "title": "t2_effective",
