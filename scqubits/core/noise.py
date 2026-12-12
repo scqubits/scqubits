@@ -1040,7 +1040,8 @@ class NoisySystem(ABC):
         Parameters
         ----------
         A_noise:
-            noise strength.
+            noise amplitude. The ``NOISE_PARAMS`` keys ``A_flux``, ``A_ng``,
+            and ``A_cc`` are ignored with a warning when passed as keywords.
         i:
             state index that, together with ``j``, defines the qubit.
         j:
@@ -1063,6 +1064,17 @@ class NoisySystem(ABC):
         # Sanity check
         if i == j or i < 0 or j < 0:
             raise ValueError("Level indices 'i' and 'j' must be different, and i,j>=0")
+
+        ignored_amplitudes = kwargs.keys() & {"A_flux", "A_ng", "A_cc"}
+        if ignored_amplitudes:
+            names = ", ".join(repr(name) for name in sorted(ignored_amplitudes))
+            warnings.warn(
+                f"Ignoring {names} in 1/f dephasing calculations. Use 'A_noise' "
+                "to set the amplitude for this channel. For effective calculations, "
+                "pass 'A_noise' in the channel-specific options.",
+                UserWarning,
+                stacklevel=2,
+            )
 
         p = {key: NOISE_PARAMS[key] for key in ["omega_low", "omega_high", "t_exp"]}
         p.update(kwargs)
@@ -1120,7 +1132,7 @@ class NoisySystem(ABC):
         Parameters
         ----------
         A_noise:
-            noise strength.
+            flux noise amplitude. Use ``A_noise``, not ``A_flux``.
         i:
             state index that, together with ``j``, defines the qubit.
         j:
@@ -1168,7 +1180,7 @@ class NoisySystem(ABC):
         Parameters
         ----------
         A_noise:
-            noise strength.
+            critical-current noise amplitude. Use ``A_noise``, not ``A_cc``.
         i:
             state index that, together with ``j``, defines the qubit.
         j:
@@ -1216,7 +1228,7 @@ class NoisySystem(ABC):
         Parameters
         ----------
         A_noise:
-            noise strength.
+            charge noise amplitude. Use ``A_noise``, not ``A_ng``.
         i:
             state index that, together with ``j``, defines the qubit.
         j:

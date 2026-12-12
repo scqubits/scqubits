@@ -298,6 +298,37 @@ class TestNoiseBranches:
                 A_noise=1e-6, i=-1, j=1, noise_op=noise_op, esys=esys
             )
 
+    @pytest.mark.parametrize("source", ["flux", "ng", "cc"])
+    def test_tphi_warns_on_ignored_amplitude(self, tunable_transmon, source):
+        channel = getattr(tunable_transmon, f"tphi_1_over_f_{source}")
+        esys = tunable_transmon.eigensys(evals_count=2)
+        key = f"A_{source}"
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", UserWarning)
+            default = channel(esys=esys, get_rate=True)
+            assert channel(A_noise=0, esys=esys) == np.inf
+        assert default > 0
+        with pytest.warns(UserWarning, match=rf"{key}.*A_noise") as caught:
+            rate = channel(esys=esys, get_rate=True, **{key: 0})
+        assert len(caught) == 1
+        assert rate == default
+
+    def test_t2_warns_once_for_multiple_ignored_amplitudes(self, tunable_transmon):
+        esys = tunable_transmon.eigensys(evals_count=2)
+        expected = tunable_transmon.tphi_1_over_f_flux(
+            A_noise=2e-6, esys=esys, get_rate=True
+        )
+        options = dict(A_noise=2e-6, A_flux=3e-6, A_cc=0)
+        with pytest.warns(UserWarning, match="A_cc.*A_flux.*A_noise") as caught:
+            rate = tunable_transmon.t2_effective(
+                noise_channels=[("tphi_1_over_f_flux", options)],
+                esys=esys,
+                get_rate=True,
+            )
+        assert len(caught) == 1
+        assert rate == expected
+        assert options == dict(A_noise=2e-6, A_flux=3e-6, A_cc=0)
+
     def test_t1_effective_equals_sum_of_rates(self, transmon):
         t1_channels = [
             c for c in transmon.effective_noise_channels() if c.startswith("t1")
