@@ -199,6 +199,21 @@ def tunable_transmon():
 
 
 @pytest.fixture
+def flux_sweep(tunable_transmon):
+    flux = np.array([0.02, 0.06])
+    spectrum = tunable_transmon.get_spectrum_vs_paramvals(
+        "flux", flux, evals_count=2, get_eigenstates=True, num_cpus=1
+    )
+    rates = np.array(
+        [
+            tunable_transmon.t1_capacitive(esys=(energies, states), get_rate=True)
+            for energies, states in zip(spectrum.energy_table, spectrum.state_table)
+        ]
+    )
+    return flux, spectrum, rates
+
+
+@pytest.fixture
 def cos2phi_qubit():
     return Cos2PhiQubit(
         EJ=15.0,
@@ -501,6 +516,138 @@ class TestNoiseBranches:
         assert np.isclose(actual, expected, rtol=1e-10, atol=0)
         assert np.isclose(actual * actual_time, 1.0, rtol=1e-10, atol=0)
         assert np.isclose(actual_mixed, expected_mixed, rtol=1e-10, atol=0)
+
+    @pytest.mark.parametrize(
+        "direct, common, expected_rate, conflict",
+        [
+            (None, None, False, False),
+            (None, True, True, False),
+            (True, None, True, False),
+            (True, True, True, False),
+            (True, False, True, True),
+            (False, True, False, True),
+        ],
+    )
+    def test_plot_coherence_get_rate_precedence(
+        self, tunable_transmon, flux_sweep, direct, common, expected_rate, conflict
+    ):
+        flux, spectrum, rates = flux_sweep
+        options = {} if common is None else {"get_rate": common}
+        original = options.copy()
+        kwargs = {} if direct is None else {"get_rate": direct}
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            fig, ax = tunable_transmon.plot_coherence_vs_paramvals(
+                "flux", flux, "t1_capacitive", options, spectrum, **kwargs
+            )
+        try:
+            messages = [w for w in caught if "get_rate" in str(w.message)]
+            assert len(messages) == int(conflict)
+            if conflict:
+                assert messages[0].category is UserWarning
+                assert messages[0].filename == __file__
+            assert options == original
+            np.testing.assert_allclose(
+                ax.lines[0].get_ydata(),
+                rates if expected_rate else 1 / rates,
+                rtol=1e-10,
+            )
+            assert ax.get_ylabel() == (
+                "" if expected_rate else scqubits.get_units_time_label()
+            )
+        finally:
+            plt.close(fig)
+
+    @pytest.mark.parametrize("direct", [True, False])
+    def test_plot_coherence_channel_get_rate(
+        self, tunable_transmon, flux_sweep, direct
+    ):
+        flux, spectrum, rates = flux_sweep
+        override = {"get_rate": not direct}
+        with warnings.catch_warnings():
+            warnings.filterwarnings("error", message=".*get_rate.*")
+            fig, axes = tunable_transmon.plot_coherence_vs_paramvals(
+                "flux",
+                flux,
+                [("t1_capacitive", override), "t1_capacitive"],
+                spectrum_data=spectrum,
+                get_rate=direct,
+            )
+        try:
+            assert override == {"get_rate": not direct}
+            time_ax, rate_ax = axes if direct else axes[::-1]
+            np.testing.assert_allclose(
+                time_ax.lines[0].get_ydata(), 1 / rates, rtol=1e-10
+            )
+            np.testing.assert_allclose(rate_ax.lines[0].get_ydata(), rates, rtol=1e-10)
+            assert time_ax.get_ylabel() == scqubits.get_units_time_label()
+            assert rate_ax.get_ylabel() == ""
+        finally:
+            plt.close(fig)
+
+    @pytest.mark.parametrize("get_rate", [True, False])
+    def test_plot_coherence_subdominant_channel(
+        self, tunable_transmon, flux_sweep, get_rate, monkeypatch
+    ):
+        flux, spectrum, _ = flux_sweep
+
+        def channel(*, esys, get_rate, rate):
+            rate *= 1 + tunable_transmon.flux
+            return rate if get_rate else 1 / rate
+
+        monkeypatch.setattr(tunable_transmon, "t1_capacitive", channel)
+        fig, axes = tunable_transmon.plot_coherence_vs_paramvals(
+            "flux",
+            flux,
+            [("t1_capacitive", {"rate": r}) for r in (1e-13, 1e13)],
+            common_noise_options={"get_rate": get_rate},
+            spectrum_data=spectrum,
+            scale=100,
+            ylabel="custom",
+        )
+        try:
+            for ax, rate in zip(axes, (1e-13, 1e13)):
+                assert ax.get_ylabel() == "custom"
+                rates = rate * (1 + flux)
+                np.testing.assert_allclose(
+                    ax.lines[0].get_ydata(), 100 * (rates if get_rate else 1 / rates)
+                )
+            assert len(axes[0].artists) == 1
+            assert not axes[1].artists
+        finally:
+            plt.close(fig)
+
+    @pytest.mark.parametrize("method", ["t1_effective", "t2_effective"])
+    @pytest.mark.parametrize("nested", ["common", "channel", "both"])
+    def test_effective_ignores_nested_get_rate_once(
+        self, tunable_transmon, flux_sweep, method, nested
+    ):
+        flux, spectrum, rates = flux_sweep
+        if method == "t2_effective":
+            rates = rates / 2
+        common = {} if nested == "channel" else {"get_rate": True}
+        channel = {} if nested == "common" else {"get_rate": False}
+        original = common.copy(), channel.copy()
+        options = dict(
+            common_noise_options=common, noise_channels=[("t1_capacitive", channel)]
+        )
+        esys = spectrum.energy_table[0], spectrum.state_table[0]
+        with pytest.warns(UserWarning, match="get_rate.*directly") as caught:
+            time = getattr(tunable_transmon, method)(esys=esys, **options)
+        assert len(caught) == 1 and caught[0].filename == __file__
+        assert np.isclose(time, 1 / rates[0], rtol=1e-10, atol=0)
+
+        plot = getattr(tunable_transmon, f"plot_{method}_vs_paramvals")
+        with pytest.warns(UserWarning, match="get_rate.*directly") as caught:
+            fig, ax = plot(
+                "flux", flux, spectrum_data=spectrum, get_rate=True, **options
+            )
+        try:
+            assert len(caught) == 1 and caught[0].filename == __file__
+            np.testing.assert_allclose(ax.lines[0].get_ydata(), rates, rtol=1e-10)
+            assert (common, channel) == original
+        finally:
+            plt.close(fig)
 
     @pytest.mark.parametrize(
         "plot_method, calc_method",

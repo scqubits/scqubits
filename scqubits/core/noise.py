@@ -106,6 +106,35 @@ CONSTANTS = {
 }
 
 
+def _effective_noise_options(
+    channels: list, common: dict, method: str, *, stacklevel: int = 3
+) -> tuple[list, dict]:
+    """Warn once per effective calculation or sweep, without changing caller inputs."""
+    if "get_rate" not in common and not any(
+        isinstance(channel, tuple) and "get_rate" in channel[1] for channel in channels
+    ):
+        return channels, common
+
+    warnings.warn(
+        f"{method}() ignores 'get_rate' in common_noise_options and channel-specific "
+        f"options. Pass get_rate directly to {method}() to select rates (True) "
+        "or times (False).",
+        UserWarning,
+        stacklevel=stacklevel,
+    )
+    # Effective plots call the calculation at every point. Strip ignored keys
+    # before the sweep so those calls do not repeat the warning.
+    common = common.copy()
+    common.pop("get_rate", None)
+    channels = list(channels)
+    for idx, channel in enumerate(channels):
+        if isinstance(channel, tuple) and "get_rate" in channel[1]:
+            options = channel[1].copy()
+            del options["get_rate"]
+            channels[idx] = (channel[0], options)
+    return channels, common
+
+
 class NoisySystem(ABC):
     """Mixin base class providing noise-channel and coherence-time methods.
 
@@ -151,6 +180,8 @@ class NoisySystem(ABC):
         spectrum_data: SpectrumData | None = None,
         scale: float = 1,
         num_cpus: int | None = None,
+        *,
+        get_rate: bool | None = None,
         **kwargs,
     ) -> tuple[Figure, Axes | ndarray]:
         r"""Show coherence-vs-parameter plots for the qubit's noise channels.
@@ -181,6 +212,12 @@ class NoisySystem(ABC):
             a number that all data is multiplied by before being plotted.
         num_cpus:
             number of cores to be used for computation.
+        get_rate:
+            plot rates (``True``) or coherence times (``False``). If omitted
+            or ``None``, use ``common_noise_options['get_rate']`` if present,
+            otherwise plot times. An explicit value overrides a conflicting
+            common setting with a warning. Channel-specific settings take
+            precedence over both.
 
         Returns
         -------
@@ -191,6 +228,19 @@ class NoisySystem(ABC):
         common_noise_options = (
             {} if common_noise_options is None else common_noise_options
         )
+        if get_rate is not None:
+            if (
+                "get_rate" in common_noise_options
+                and common_noise_options["get_rate"] != get_rate
+            ):
+                warnings.warn(
+                    "Conflicting 'get_rate' values in plot_coherence_vs_paramvals() "
+                    "and common_noise_options. Using the directly supplied "
+                    f"get_rate={get_rate}.",
+                    UserWarning,
+                    stacklevel=3,  # account for the rc_context wrapper
+                )
+            common_noise_options = {**common_noise_options, "get_rate": get_rate}
 
         # if we're not told what channels to consider, just use the supported list
         noise_channels = (
@@ -251,11 +301,6 @@ class NoisySystem(ABC):
             "yscale": "log",
             "grid": True,
         }
-        # Add a ylabel if we are plotting coherence times (and not rates)
-        # and if scale is 1
-        if not common_noise_options.get("get_rate", False) and scale == 1:
-            plotting_options["ylabel"] = units.get_units_time_label()
-
         plotting_options.update(
             {
                 key: value
@@ -268,72 +313,44 @@ class NoisySystem(ABC):
         current_val = getattr(self, param_name)
 
         for channel_idx, noise_channel in enumerate(cast(list, noise_channels)):
-            # case 1: noise_channel is a string representing the noise method
             if isinstance(noise_channel, str):
                 noise_channel_method = noise_channel
-
-                # calculate the noise over the full param span in param_vals
-                noise_vals = np.asarray(
-                    [
-                        scale
-                        * getattr(
-                            self.set_and_return(param_name, param_val),
-                            noise_channel_method,
-                        )(
-                            esys=(
-                                spectrum_data.energy_table[param_idx, :],
-                                spectrum_data.state_table[param_idx],  # type: ignore[index]
-                            ),
-                            **common_noise_options,
-                        )
-                        for param_idx, param_val in enumerate(param_vals)
-                    ]
-                )
-
-            # case 2: noise_channel is a tuple representing the noise method and
-            # default options
+                options = common_noise_options
             elif isinstance(noise_channel, tuple):
                 noise_channel_method = noise_channel[0]
-
-                options = common_noise_options.copy()
-                # Some of the channel-specific options may be in conflict with the
-                # common options options. In such a case, we let the channel-specific
-                # options take priority.
-                options.update(noise_channel[1])
-
-                # calculate the noise over the full param span in param_vals
-                noise_vals = np.asarray(
-                    [
-                        scale
-                        * getattr(
-                            self.set_and_return(param_name, param_val),
-                            noise_channel_method,
-                        )(
-                            esys=(
-                                spectrum_data.energy_table[param_idx, :],
-                                spectrum_data.state_table[param_idx],  # type: ignore[index]
-                            ),
-                            **options,
-                        )
-                        for param_idx, param_val in enumerate(param_vals)
-                    ]
-                )
-
+                options = {**common_noise_options, **noise_channel[1]}
             else:
                 raise ValueError(
                     "The `noise_channels` argument should be one of {str, list of str,"
                     " or list of tuples}."
                 )
 
-            ax = axes.ravel()[channel_idx] if len(noise_channels) > 1 else axes
-            plotting_options["fig_ax"] = fig, ax
-            plotting_options["title"] = noise_channel_method
-            plotting.data_vs_paramvals(
-                param_vals, noise_vals, label_list=None, **plotting_options
+            noise_vals = np.asarray(
+                [
+                    getattr(
+                        self.set_and_return(param_name, param_val), noise_channel_method
+                    )(
+                        esys=(
+                            spectrum_data.energy_table[param_idx, :],
+                            spectrum_data.state_table[param_idx],  # type: ignore[index]
+                        ),
+                        **options,
+                    )
+                    for param_idx, param_val in enumerate(param_vals)
+                ]
             )
-            # check whether rate is essentially zero and decoherence time thus
-            # excessively large
-            if np.all(noise_vals / scale > 1e12):
+            ax = axes.ravel()[channel_idx] if len(noise_channels) > 1 else axes
+            channel_plot = plotting_options.copy()
+            channel_plot["fig_ax"] = fig, ax
+            channel_plot["title"] = noise_channel_method
+            plot_rate = options.get("get_rate", False)
+            if not plot_rate and scale == 1:
+                channel_plot.setdefault("ylabel", units.get_units_time_label())
+            plotting.data_vs_paramvals(
+                param_vals, scale * noise_vals, label_list=None, **channel_plot
+            )
+            # Check for negligible rates before applying the user's plot scale.
+            if np.all(noise_vals < 1e-12 if plot_rate else noise_vals > 1e12):
                 ax.get_lines()[0].set_color("0.8")
                 at = AnchoredText(
                     "subdominant noise channel",
@@ -399,6 +416,9 @@ class NoisySystem(ABC):
             spectral data used during noise calculations.
         get_rate:
             whether to plot the rate (``True``) or the time (``False``).
+            Pass this argument directly. A ``get_rate`` entry in
+            ``common_noise_options`` or channel-specific options is ignored
+            with a warning.
         scale:
             a number that all data is multiplied by before being plotted.
         num_cpus:
@@ -430,6 +450,12 @@ class NoisySystem(ABC):
         # str), put it into a one element list
         noise_channels = (
             [noise_channels] if isinstance(noise_channels, str) else noise_channels
+        )
+        noise_channels, common_noise_options = _effective_noise_options(
+            noise_channels,
+            common_noise_options,
+            "plot_t1_effective_vs_paramvals",
+            stacklevel=4,
         )
 
         if spectrum_data is None:
@@ -555,6 +581,9 @@ class NoisySystem(ABC):
             spectral data used during noise calculations.
         get_rate:
             whether to plot the rate (``True``) or the time (``False``).
+            Pass this argument directly. A ``get_rate`` entry in
+            ``common_noise_options`` or channel-specific options is ignored
+            with a warning.
         scale:
             a number that all data is multiplied by before being plotted.
         num_cpus:
@@ -582,6 +611,12 @@ class NoisySystem(ABC):
         # str), put it into a one element list
         noise_channels = (
             [noise_channels] if isinstance(noise_channels, str) else noise_channels
+        )
+        noise_channels, common_noise_options = _effective_noise_options(
+            noise_channels,
+            common_noise_options,
+            "plot_t2_effective_vs_paramvals",
+            stacklevel=4,
         )
 
         if spectrum_data is None:
@@ -777,6 +812,9 @@ class NoisySystem(ABC):
             spectral data used during noise calculations.
         get_rate:
             whether to return the rate (``True``) or the time (``False``).
+            Individual channels always contribute rates. Pass ``get_rate``
+            directly to control the result; entries in ``common_noise_options``
+            or channel-specific options are ignored with a warning.
 
         Returns
         -------
@@ -804,6 +842,9 @@ class NoisySystem(ABC):
         # If we're given only a single channel as a string, make it a one entry list
         noise_channels = (
             [noise_channels] if isinstance(noise_channels, str) else noise_channels
+        )
+        noise_channels, common_noise_options = _effective_noise_options(
+            noise_channels, common_noise_options, "t1_effective"
         )
 
         # Do a sanity check; if we're given a tphi channel, raise an exception
@@ -885,6 +926,9 @@ class NoisySystem(ABC):
             spectral data used during noise calculations.
         get_rate:
             whether to return the rate (``True``) or the time (``False``).
+            Individual channels always contribute rates. Pass ``get_rate``
+            directly to control the result; entries in ``common_noise_options``
+            or channel-specific options are ignored with a warning.
 
         Returns
         -------
@@ -908,6 +952,9 @@ class NoisySystem(ABC):
         # If we're given only a single channel as a string, make it a one entry list
         noise_channels = (
             [noise_channels] if isinstance(noise_channels, str) else noise_channels
+        )
+        noise_channels, common_noise_options = _effective_noise_options(
+            noise_channels, common_noise_options, "t2_effective"
         )
 
         if esys is None:
