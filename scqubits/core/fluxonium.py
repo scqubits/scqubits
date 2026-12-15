@@ -413,7 +413,7 @@ class Fluxonium(base.QubitBaseClass1d, serializers.Serializable, NoisySystem):
         supplied ``esys``, it has dimensions m x m, where m is the number of
         given eigenvectors.
         """
-        native = -2 * np.pi * self.EJ * self.sin_phi_operator(1, 2 * np.pi * self.flux)
+        native = 2 * np.pi * self.EJ * self.sin_phi_operator(1, 2 * np.pi * self.flux)
         return self.process_op(native_op=native, energy_esys=energy_esys)
 
     def hilbertdim(self) -> int:
