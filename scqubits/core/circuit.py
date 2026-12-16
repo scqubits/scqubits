@@ -50,12 +50,16 @@ from scqubits.utils.misc import (
 # The basis spans ``n = -DEFAULT_PERIODIC_CUTOFF, ..., DEFAULT_PERIODIC_CUTOFF``.
 DEFAULT_PERIODIC_CUTOFF = 5
 
-# Default cutoff for the discretized-phi, discretized-charge, or
-# harmonic-oscillator basis used for extended variables.
+# Default number of subdivisions per 2*pi / unit interval in discretized bases,
+# and oscillator levels in the harmonic basis.
 DEFAULT_EXTENDED_CUTOFF = 30
 
-# Default half-range of the discretized-phi grid for an extended variable.
+# Default half-range of the phi plotting grid for an extended variable.
 DISCRETIZED_PHI_HALF_RANGE = 6 * np.pi
+
+# Default number of full periods retained on either side of zero.
+DEFAULT_DISCRETIZED_PHI_PERIODS = 3
+DEFAULT_DISCRETIZED_CHARGE_PERIODS = 5
 
 # Number of grid points used by the default phi grid (for plotting / fallback).
 DEFAULT_PLOTTING_PHI_GRID_POINTS = 200
@@ -144,10 +148,15 @@ class Subsystem(  # type: ignore[misc]
         the indices of the respective variable types
     cutoff_names: list[str]
         list of cutoff names for the variables
-    discretized_phi_range: dict[int, tuple[float, float]]
-        range of discretized phi variables
-    discretized_charge_range: dict[int, tuple[float, float]]
-        range of discretized charge variables
+    discretized_phi_range: dict[int, int]
+        number of 2*pi periods retained on either side of zero for each extended
+        variable in the discretized-phi basis
+    discretized_charge_range: dict[int, int]
+        number of unit charge intervals retained on either side of zero for each
+        extended variable in the discretized-charge basis
+    cutoff_ext_<index>:
+        number of divisions per period for a discretized basis, or oscillator
+        levels for the harmonic basis
     type_of_matrices: str
         type of matrices used to construct the operators "dense" or "sparse",
         by default "sparse"
@@ -224,12 +233,12 @@ class Subsystem(  # type: ignore[misc]
                 for var_index in self.var_categories["extended"]:
                     self.cutoff_names.append(f"cutoff_ext_{var_index}")
 
-        self.discretized_phi_range: dict[int, tuple[float, float]] = {
+        self.discretized_phi_range: dict[int, int] = {
             idx: self.parent.discretized_phi_range[idx]
             for idx in self.parent.discretized_phi_range
             if idx in self.dynamic_var_indices
         }
-        self.discretized_charge_range: dict[int, tuple[float, float]] = {
+        self.discretized_charge_range: dict[int, int] = {
             idx: self.parent.discretized_charge_range[idx]
             for idx in self.parent.discretized_charge_range
             if idx in self.dynamic_var_indices
@@ -390,6 +399,8 @@ class Circuit(  # type: ignore[misc]
     ext_basis:
         can be "discretized-phi", "discretized-charge", or "harmonic".
         The legacy value "discretized" is an alias for "discretized-phi".
+        For either discretized basis, ``cutoff_ext_<index>`` sets the number
+        of grid divisions per period.
         by default "discretized"
     use_dynamic_flux_grouping:
         set to False by default. Indicates if the flux allocation is done by assuming
@@ -436,12 +447,12 @@ class Circuit(  # type: ignore[misc]
         the indices of the respective variable types
     cutoff_names: list[str]
         list of cutoff names for the variables
-    discretized_phi_range: dict[int, tuple[float, float]]
+    discretized_phi_range: dict[int, int]
         dictionary with keys as the indices of the extended variables and values as
-        the range of discretized phi variables
-    discretized_charge_range: dict[int, tuple[float, float]]
+        the number of 2*pi periods retained on either side of zero
+    discretized_charge_range: dict[int, int]
         dictionary with keys as the indices of the extended variables and values as
-        the range of discretized charge variables
+        the number of unit charge intervals retained on either side of zero
     type_of_matrices: str
         type of matrices used to construct the operators "dense" or "sparse",
         by default "sparse"
@@ -632,6 +643,8 @@ class Circuit(  # type: ignore[misc]
         ext_basis:
             ``"discretized-phi"``, ``"discretized-charge"``, or ``"harmonic"``
             (``"discretized"`` remains an alias for ``"discretized-phi"``).
+            In a discretized basis, ``cutoff_ext_<index>`` sets divisions per
+            period.
         """
         self.hamiltonian_symbolic = symbolic_hamiltonian
 
@@ -650,8 +663,8 @@ class Circuit(  # type: ignore[misc]
         self.subsystem_trunc_dims: list = []
         self.operators_by_name = None
 
-        self.discretized_phi_range: dict[int, tuple[float, float]] = {}
-        self.discretized_charge_range: dict[int, tuple[float, float]] = {}
+        self.discretized_phi_range: dict[int, int] = {}
+        self.discretized_charge_range: dict[int, int] = {}
         self.cutoff_names: list[str] = []
 
         # setting default grids for plotting
@@ -844,11 +857,12 @@ class Circuit(  # type: ignore[misc]
         for var_index in self.var_categories["extended"]:
             if var_index not in self.discretized_phi_range:
                 self.discretized_phi_range[var_index] = (
-                    -DISCRETIZED_PHI_HALF_RANGE,
-                    DISCRETIZED_PHI_HALF_RANGE,
+                    DEFAULT_DISCRETIZED_PHI_PERIODS
                 )
             if var_index not in self.discretized_charge_range:
-                self.discretized_charge_range[var_index] = (-5.0, 5.0)
+                self.discretized_charge_range[
+                    var_index
+                ] = DEFAULT_DISCRETIZED_CHARGE_PERIODS
         for flux in self.external_fluxes:
             if not hasattr(self, flux.name):
                 self._make_property(flux.name, 0.0, "update_external_flux_or_charge")

@@ -42,11 +42,11 @@ class TestCircuit:
             ext_basis="discretized-phi",
         )
         circ.cutoff_ext_1 = 9
-        circ.set_discretized_phi_range((1,), (-2 * np.pi, 2 * np.pi))
+        circ.set_discretized_phi_range((1,), 2)
 
         grid = circ.discretized_grids_dict_for_vars()[1]
-        assert grid.pt_count == 9
-        assert np.isclose(grid.grid_spacing(), np.pi / 2)
+        assert grid.pt_count == 2 * 2 * 9 + 1
+        assert np.isclose(grid.grid_spacing(), 2 * np.pi / 9)
         assert circ.hilbertdim() == grid.pt_count
         assert np.all(np.isfinite(circ.eigenvals(evals_count=3)))
 
@@ -60,16 +60,16 @@ class TestCircuit:
             symbolic_hamiltonian=hamiltonian,
             ext_basis="discretized-charge",
         )
-        assert circ.discretized_charge_range[1] == (-5.0, 5.0)
+        assert circ.discretized_charge_range[1] == 5
         circ.cutoff_ext_1 = 9
-        circ.set_discretized_charge_range((1,), (-4.0, 4.0))
+        circ.set_discretized_charge_range((1,), 4)
 
         grid = circ.discretized_grids_dict_for_vars()[1]
-        assert grid.pt_count == 9
-        assert np.allclose(grid.make_linspace(), np.linspace(-4.0, 4.0, 9))
-        assert np.isclose(grid.grid_spacing(), 1.0)
+        assert grid.pt_count == 2 * 4 * 9 + 1
+        assert np.allclose(grid.make_linspace(), np.linspace(-4.0, 4.0, 73))
+        assert np.isclose(grid.grid_spacing(), 1 / 9)
         assert np.allclose(
-            circ.Q1_operator().diagonal(), np.linspace(-4.0, 4.0, 9)
+            circ.Q1_operator().diagonal(), np.linspace(-4.0, 4.0, 73)
         )
         assert np.allclose(
             circ.cos2piQ1_operator().diagonal(),
@@ -80,6 +80,60 @@ class TestCircuit:
         assert circ.hilbertdim() == grid.pt_count
         assert np.all(np.isfinite(circ.eigenvals(evals_count=3)))
 
+        with pytest.raises(ValueError, match="positive integer"):
+            circ.set_discretized_charge_range((1,), (-4, 4))
+
+    @pytest.mark.parametrize(
+        "EJ, EC, EL, flux",
+        [
+            pytest.param(8.9, 2.5, 0.5, 0.5, id="standard-half-flux"),
+            pytest.param(5.7, 10.0, 0.39, 0.3, id="large-charging-energy"),
+            pytest.param(12.0, 1.5, 0.7, 0.25, id="large-josephson-energy"),
+        ],
+    )
+    def test_fluxonium_spectra_converge_across_extended_bases(
+        self, EJ, EC, EL, flux
+    ):
+        fluxonium_yaml = """
+        branches:
+        - [JJ, 1, 2, EJ=5.7, ECJ=20]
+        - [L, 1, 2, EL=0.39]
+        - [C, 1, 2, EC=10]
+        """
+        cutoffs = (16, 24, 32, 48)
+        spectra = {}
+
+        for basis in (
+            "harmonic",
+            "discretized-phi",
+            "discretized-charge",
+        ):
+            circ = scq.Circuit.from_yaml_string(fluxonium_yaml, ext_basis=basis)
+            circ.EJ = EJ
+            circ.EC = EC
+            circ.EL = EL
+            circ.Φ1 = flux
+            if basis == "discretized-phi":
+                circ.set_discretized_phi_range((1,), 3)
+            elif basis == "discretized-charge":
+                circ.set_discretized_charge_range((1,), 5)
+
+            basis_spectra = []
+            for cutoff in cutoffs:
+                circ.cutoff_ext_1 = cutoff
+                basis_spectra.append(circ.eigenvals(evals_count=4))
+            spectra[basis] = np.asarray(basis_spectra)
+
+        for basis_spectra in spectra.values():
+            earlier_step = np.max(np.abs(basis_spectra[-2] - basis_spectra[-3]))
+            final_step = np.max(np.abs(basis_spectra[-1] - basis_spectra[-2]))
+            assert final_step < earlier_step
+            assert final_step < 3e-3
+
+        for basis in ("discretized-phi", "discretized-charge"):
+            assert np.allclose(
+                spectra[basis][-1], spectra["harmonic"][-1], atol=5e-4, rtol=0
+            )
     @staticmethod
     def test_sym_lagrangian():
         zp_yaml = """

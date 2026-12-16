@@ -134,8 +134,8 @@ class CircuitRoutines(
     symbolic_circuit: Any
     closure_branches: list[Any]
     cutoff_names: list[str]
-    discretized_phi_range: dict[int, Any]
-    discretized_charge_range: dict[int, Any]
+    discretized_phi_range: dict[int, int]
+    discretized_charge_range: dict[int, int]
     ext_basis: Any
     transformation_matrix: Any
     use_dynamic_flux_grouping: bool
@@ -319,18 +319,33 @@ class CircuitRoutines(
     ##############################################
     ##############################################
 
+    @staticmethod
+    def _validate_discretized_period_count(period_count: int, basis_name: str) -> int:
+        """Validate and normalize a positive integer number of half-ranges."""
+        if (
+            isinstance(period_count, (bool, np.bool_))
+            or not isinstance(period_count, (int, np.integer))
+            or period_count < 1
+        ):
+            raise ValueError(
+                f"The {basis_name} range must be a positive integer number "
+                "of periods."
+            )
+        return int(period_count)
+
     def set_discretized_phi_range(
-        self, var_indices: tuple[int, ...], phi_range: tuple[float, float]
+        self, var_indices: tuple[int, ...], phi_range: int
     ) -> None:
-        """Set the flux range for discretized phi basis or for plotting.
+        """Set the number of 2*pi periods retained on either side of zero.
 
         Parameters
         ----------
         var_indices:
-            list of var_indices whose range needs to be changed
+            Variable indices whose range should be changed.
         phi_range:
-            The desired range for each of the discretized phi variables
+            Positive integer number of full 2*pi periods on each side.
         """
+        phi_range = self._validate_discretized_period_count(phi_range, "phi")
         if self.hierarchical_diagonalization:
             for var_index in var_indices:
                 subsys_index = self.get_subsystem_index(var_index)
@@ -348,17 +363,20 @@ class CircuitRoutines(
         self.operators_by_name = self._set_operators()
 
     def set_discretized_charge_range(
-        self, var_indices: tuple[int, ...], charge_range: tuple[float, float]
+        self, var_indices: tuple[int, ...], charge_range: int
     ) -> None:
-        """Set the charge range for discretized charge basis.
+        """Set the number of unit charge intervals on either side of zero.
 
         Parameters
         ----------
         var_indices:
-            Variable indices whose range should be changed
+            Variable indices whose range should be changed.
         charge_range:
-            The desired range for each of the discretized charge variables
+            Positive integer number of unit charge intervals on each side.
         """
+        charge_range = self._validate_discretized_period_count(
+            charge_range, "charge"
+        )
         if self.hierarchical_diagonalization:
             for var_index in var_indices:
                 subsys_index = self.get_subsystem_index(var_index)
@@ -416,20 +434,32 @@ class CircuitRoutines(
     ) -> discretization.Grid1d:
         """Build the grid for an extended variable in its selected basis."""
         cutoff = self.cutoffs_dict()[var_index]
+        if cutoff < 1:
+            raise ValueError("Extended-variable cutoff must be a positive integer.")
+
         basis = self._basis_for_var_index(var_index)
         if basis == "discretized-charge":
-            charge_range = self.discretized_charge_range[var_index]
+            periods = self._validate_discretized_period_count(
+                self.discretized_charge_range[var_index], "charge"
+            )
             return discretization.Grid1d(
-                charge_range[0],
-                charge_range[1],
-                cutoff,
+                -float(periods),
+                float(periods),
+                2 * periods * cutoff + 1,
             )
 
-        phi_range = self.discretized_phi_range[var_index]
+        periods = self._validate_discretized_period_count(
+            self.discretized_phi_range[var_index], "phi"
+        )
+        points_per_grid = (
+            2 * periods * cutoff + 1
+            if basis in ("discretized", "discretized-phi")
+            else cutoff
+        )
         return discretization.Grid1d(
-            phi_range[0],
-            phi_range[1],
-            cutoff,
+            -2 * np.pi * periods,
+            2 * np.pi * periods,
+            points_per_grid,
         )
 
     def _dimension_for_var_index(self, var_index: int) -> int:
@@ -437,6 +467,12 @@ class CircuitRoutines(
         cutoff = self.cutoffs_dict()[var_index]
         if var_index in self.var_categories["periodic"]:
             return 2 * cutoff + 1
+        if self._basis_for_var_index(var_index) in (
+            "discretized",
+            "discretized-phi",
+            "discretized-charge",
+        ):
+            return self._grid_for_extended_var_index(var_index).pt_count
         return cutoff
 
     # *****************************************************************

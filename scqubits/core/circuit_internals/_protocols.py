@@ -77,8 +77,8 @@ class CircuitProtocol:
         ]
         dynamic_var_indices: list[int]
         cutoff_names: list[str]
-        discretized_phi_range: dict[int, Any]
-        discretized_charge_range: dict[int, Any]
+        discretized_phi_range: dict[int, int]
+        discretized_charge_range: dict[int, int]
 
         # --------------------------------------------------------------
         # Symbolic state
