@@ -596,8 +596,10 @@ class CircuitSymMethods(ABC, CircuitProtocol):
         """
         if not self._is_mat_mul_replacement_necessary(term):
             return str(term)
-        if self.ext_basis == "discretized":
+        if self.ext_basis in ("discretized", "discretized-phi"):
             return self._render_term_discretized(term)
+        if self.ext_basis == "discretized-charge":
+            return self._render_term_harmonic(term)
         if self.ext_basis == "harmonic":
             return self._render_term_harmonic(term)
         return str(term)
@@ -645,8 +647,8 @@ class CircuitSymMethods(ABC, CircuitProtocol):
         """Generate a numerics-ready symbolic Hamiltonian.
 
         Substitutes identity placeholders for external fluxes / offset charges
-        and (in the discretized basis) marks squared momentum operators ``Q**2``
-        as ``Qs``. Stores the result in
+        and marks squared grid-momentum operators with a precomputed symbol
+        in the selected discretized basis. Stores the result in
         :attr:`Circuit._hamiltonian_sym_for_numerics` unless ``return_exprs`` is
         ``True``, in which case ``(hamiltonian, cos_terms)`` is returned.
 
@@ -665,14 +667,17 @@ class CircuitSymMethods(ABC, CircuitProtocol):
         )  # applying expand is critical; otherwise the replacement of p^2 with ps2
         # would not succeed
 
-        # Mark squared momentum operators with a separate symbol.  ``replace``
-        # cannot be batched into a dict the way ``subs`` can (sympy's
-        # ``replace`` accepts only one (pattern, value) pair at a time), but
-        # the per-variable cost is small and there are few extended vars.
-        if self.ext_basis == "discretized":
+        # Mark squared grid-momentum operators with a separate symbol. ``replace``
+        # accepts one pattern at a time, and there are only a few extended vars.
+        if self.ext_basis in ("discretized", "discretized-phi"):
             for i in self.var_categories["extended"]:
                 hamiltonian = hamiltonian.replace(
                     sm.symbols(f"Q{i}") ** 2, sm.symbols("Qs" + str(i))
+                )
+        elif self.ext_basis == "discretized-charge":
+            for i in self.var_categories["extended"]:
+                hamiltonian = hamiltonian.replace(
+                    sm.symbols(f"θ{i}") ** 2, sm.symbols("θs" + str(i))
                 )
 
         # Build a single substitution dict for the identity-matrix tagging
@@ -726,7 +731,9 @@ class CircuitSymMethods(ABC, CircuitProtocol):
             H_string += term_string
 
         # replace all position, sin and cos operators with methods
-        H_string = re.sub(r"(?P<x>(θ\d)|(cosθ\d))", r"\g<x>_operator()", H_string)
+        H_string = re.sub(
+            r"(?P<x>(?:θs|sinθ|cosθ|θ)\d+)", r"\g<x>_operator()", H_string
+        )
 
         # replace all other operators with methods
         operator_symbols_list = flatten_list_recursive(
@@ -955,12 +962,17 @@ class CircuitSymMethods(ABC, CircuitProtocol):
                 )
 
         var_str_discretized = "  \nDiscretized Phi basis:  "
+        var_str_discretized_charge = "  \nDiscretized Charge basis:  "
         var_str_harmonic = "  \nHarmonic oscillator basis:  "
 
         for var_index in self.var_categories["extended"]:
             var_index_basis = self._basis_for_var_index(var_index)
-            if var_index_basis == "discretized":
+            if var_index_basis in ("discretized", "discretized-phi"):
                 var_str_discretized += (
+                    f"$(θ{var_index}, Q{var_index}) - {cutoffs_dict[var_index]}$, "
+                )
+            if var_index_basis == "discretized-charge":
+                var_str_discretized_charge += (
                     f"$(θ{var_index}, Q{var_index}) - {cutoffs_dict[var_index]}$, "
                 )
             if var_index_basis == "harmonic":
@@ -970,6 +982,8 @@ class CircuitSymMethods(ABC, CircuitProtocol):
 
         if var_str_discretized == "  \nDiscretized Phi basis:  ":
             var_str_discretized = ""
+        if var_str_discretized_charge == "  \nDiscretized Charge basis:  ":
+            var_str_discretized_charge = ""
         if var_str_harmonic == "  \nHarmonic oscillator basis:  ":
             var_str_harmonic = ""
 
@@ -978,6 +992,7 @@ class CircuitSymMethods(ABC, CircuitProtocol):
             Latex(
                 var_str
                 + var_str_discretized
+                + var_str_discretized_charge
                 + ("  \n" if var_str_discretized else "")
                 + var_str_harmonic
             )
@@ -1040,6 +1055,14 @@ class CircuitSymMethods(ABC, CircuitProtocol):
                     sm.sin(1.0 * sm.symbols(f"θ{var_index}")),
                 )
                 .replace(
+                    sm.symbols(f"cos2piQ{var_index}"),
+                    sm.cos(2 * sm.pi * sm.symbols(f"Q{var_index}")),
+                )
+                .replace(
+                    sm.symbols(f"sin2piQ{var_index}"),
+                    sm.sin(2 * sm.pi * sm.symbols(f"Q{var_index}")),
+                )
+                .replace(
                     (1.0 * sm.symbols(f"θ{var_index}")),
                     (sm.symbols(f"θ{var_index}")),
                 )
@@ -1047,6 +1070,10 @@ class CircuitSymMethods(ABC, CircuitProtocol):
             # replace Qs with Q^2 etc
             expr_modified = expr_modified.replace(
                 sm.symbols("Qs" + str(var_index)), sm.symbols(f"Q{var_index}") ** 2
+            )
+            expr_modified = expr_modified.replace(
+                sm.symbols("θs" + str(var_index)),
+                sm.symbols(f"θ{var_index}") ** 2,
             )
             expr_modified = expr_modified.replace(
                 sm.symbols("ng" + str(var_index)), sm.symbols("n_g" + str(var_index))

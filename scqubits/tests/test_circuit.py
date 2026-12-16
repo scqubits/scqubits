@@ -32,6 +32,55 @@ pytestmark = pytest.mark.filterwarnings("ignore::DeprecationWarning")
 @pytest.mark.usefixtures("num_cpus")
 class TestCircuit:
     @staticmethod
+    def test_discretized_phi_basis_choice():
+        import sympy as sm
+
+        hamiltonian = sm.parse_expr("0.5*Q1**2 + 0.5*θ1**2 + cos(θ1)")
+        circ = scq.Circuit(
+            input_string=None,
+            symbolic_hamiltonian=hamiltonian,
+            ext_basis="discretized-phi",
+        )
+        circ.cutoff_ext_1 = 9
+        circ.set_discretized_phi_range((1,), (-2 * np.pi, 2 * np.pi))
+
+        grid = circ.discretized_grids_dict_for_vars()[1]
+        assert grid.pt_count == 9
+        assert np.isclose(grid.grid_spacing(), np.pi / 2)
+        assert circ.hilbertdim() == grid.pt_count
+        assert np.all(np.isfinite(circ.eigenvals(evals_count=3)))
+
+    @staticmethod
+    def test_discretized_charge_basis_and_range_setter():
+        import sympy as sm
+
+        hamiltonian = sm.parse_expr("0.5*Q1**2 + 0.5*θ1**2 + cos(θ1)")
+        circ = scq.Circuit(
+            input_string=None,
+            symbolic_hamiltonian=hamiltonian,
+            ext_basis="discretized-charge",
+        )
+        assert circ.discretized_charge_range[1] == (-5.0, 5.0)
+        circ.cutoff_ext_1 = 9
+        circ.set_discretized_charge_range((1,), (-4.0, 4.0))
+
+        grid = circ.discretized_grids_dict_for_vars()[1]
+        assert grid.pt_count == 9
+        assert np.allclose(grid.make_linspace(), np.linspace(-4.0, 4.0, 9))
+        assert np.isclose(grid.grid_spacing(), 1.0)
+        assert np.allclose(
+            circ.Q1_operator().diagonal(), np.linspace(-4.0, 4.0, 9)
+        )
+        assert np.allclose(
+            circ.cos2piQ1_operator().diagonal(),
+            np.cos(2 * np.pi * grid.make_linspace()),
+        )
+        phase_operator = circ.θ1_operator()
+        assert np.allclose(phase_operator, phase_operator.conj().T)
+        assert circ.hilbertdim() == grid.pt_count
+        assert np.all(np.isfinite(circ.eigenvals(evals_count=3)))
+
+    @staticmethod
     def test_sym_lagrangian():
         zp_yaml = """
         # zero-pi circuit

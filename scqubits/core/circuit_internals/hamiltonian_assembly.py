@@ -68,6 +68,15 @@ from scqubits.core.circuit_internals.discretized_phi_operators import (
     _phi_operator,
     _sin_phi,
 )
+from scqubits.core.circuit_internals.discretized_charge_operators import (
+    _charge_operator,
+    _cos_phi as _cos_phi_charge_grid,
+    _cos_2pi_q_operator,
+    _i_d_dq_operator as _phi_operator_charge_grid,
+    _i_d2_dq2_operator as _phi_squared_charge_grid,
+    _sin_2pi_q_operator,
+    _sin_phi as _sin_phi_charge_grid,
+)
 from scqubits.core.circuit_internals import junction_assembly
 from scqubits.core.circuit_internals._protocols import CircuitProtocol
 from scqubits.core.circuit_internals.operator_factories import (
@@ -305,35 +314,46 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
             "n", self.var_categories["periodic"]
         )
 
-        # Defining the list of discretized_ext variables
-        y_symbols = _generate_symbols_list("θ", self.var_categories["extended"])
-        p_symbols = _generate_symbols_list("Q", self.var_categories["extended"])
+        # Defining the list of extended variables
+        phi_symbols = _generate_symbols_list("θ", self.var_categories["extended"])
+        q_symbols = _generate_symbols_list("Q", self.var_categories["extended"])
+        sin_phi_symbols = _generate_symbols_list(
+            "sinθ", self.var_categories["extended"]
+        )
+        cos_phi_symbols = _generate_symbols_list(
+            "cosθ", self.var_categories["extended"]
+        )
 
-        if self.ext_basis == "discretized":
-            ps_symbols = [
+        if self.ext_basis in ("discretized", "discretized-phi"):
+            momentum_squared_symbols = [
                 sm.symbols("Qs" + str(i)) for i in self.var_categories["extended"]
             ]
-            sin_symbols = [
-                sm.symbols(f"sinθ{i}") for i in self.var_categories["extended"]
+            position_symbols = phi_symbols
+            momentum_symbols = q_symbols
+            sin_symbols = sin_phi_symbols
+            cos_symbols = cos_phi_symbols
+        elif self.ext_basis == "discretized-charge":
+            momentum_squared_symbols = [
+                sm.symbols("θs" + str(i)) for i in self.var_categories["extended"]
             ]
-            cos_symbols = [
-                sm.symbols(f"cosθ{i}") for i in self.var_categories["extended"]
-            ]
-
+            position_symbols = q_symbols
+            momentum_symbols = phi_symbols
+            sin_symbols = sin_phi_symbols + _generate_symbols_list(
+                "sin2piQ", self.var_categories["extended"]
+            )
+            cos_symbols = cos_phi_symbols + _generate_symbols_list(
+                "cos2piQ", self.var_categories["extended"]
+            )
         elif self.ext_basis == "harmonic":
             a_symbols = [sm.symbols(f"a{i}") for i in self.var_categories["extended"]]
             ad_symbols = [sm.symbols(f"ad{i}") for i in self.var_categories["extended"]]
             Nh_symbols = [sm.symbols(f"Nh{i}") for i in self.var_categories["extended"]]
             pos_symbols = [sm.symbols(f"θ{i}") for i in self.var_categories["extended"]]
-            sin_symbols = [
-                sm.symbols(f"sinθ{i}") for i in self.var_categories["extended"]
-            ]
-            cos_symbols = [
-                sm.symbols(f"cosθ{i}") for i in self.var_categories["extended"]
-            ]
             momentum_symbols = [
                 sm.symbols(f"Q{i}") for i in self.var_categories["extended"]
             ]
+            sin_symbols = sin_phi_symbols
+            cos_symbols = cos_phi_symbols
 
         # setting the attribute self.vars
         self.vars: dict[str, Any] = {
@@ -345,11 +365,19 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
             "identity": [sm.symbols("I")],
         }
 
-        if self.ext_basis == "discretized":
+        if self.ext_basis in ("discretized", "discretized-phi"):
             self.vars["extended"] = {
-                "position": y_symbols,
-                "momentum": p_symbols,
-                "momentum_squared": ps_symbols,
+                "position": position_symbols,
+                "momentum": momentum_symbols,
+                "momentum_squared": momentum_squared_symbols,
+                "sin": sin_symbols,
+                "cos": cos_symbols,
+            }
+        elif self.ext_basis == "discretized-charge":
+            self.vars["extended"] = {
+                "position": position_symbols,
+                "momentum": momentum_symbols,
+                "momentum_squared": momentum_squared_symbols,
                 "sin": sin_symbols,
                 "cos": cos_symbols,
             }
@@ -382,6 +410,7 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
         """
         var_index = get_trailing_number(var_sym.name)
         var_basis = self._basis_for_var_index(var_index)
+        exp_i_theta: csc_matrix | ndarray
 
         if var_basis == "periodic":
             # Periodic-variable invariant: prefactor must be an integer (the
@@ -389,21 +418,31 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
             exp_i_theta = _exp_i_theta_operator(
                 self.cutoffs_dict()[var_index], int(prefactor)
             )
-        elif var_basis == "discretized":
-            phi_grid = discretization.Grid1d(
-                self.discretized_phi_range[var_index][0],
-                self.discretized_phi_range[var_index][1],
-                self.cutoffs_dict()[var_index],
-            )
+        elif var_basis in ("discretized", "discretized-phi"):
+            phi_grid = self.discretized_grids_dict_for_vars()[var_index]
             if "θ" in var_sym.name:
                 diagonal = np.exp(phi_grid.make_linspace() * prefactor * 1j)
                 exp_i_theta = sparse.dia_matrix(
                     (diagonal, [0]), shape=(phi_grid.pt_count, phi_grid.pt_count)
                 ).tocsc()
             elif "Q" in var_sym.name:
-                exp_i_theta = sp.linalg.expm(  # type: ignore[assignment]
+                exp_i_theta = sp.linalg.expm(
                     _i_d_dphi_operator(phi_grid).toarray() * prefactor * 1j
                 )
+        elif var_basis == "discretized-charge":
+            charge_grid = self.discretized_grids_dict_for_vars()[var_index]
+            if "θ" in var_sym.name:
+                exp_i_theta = sp.linalg.expm(
+                    _phi_operator_charge_grid(charge_grid).toarray()
+                    * prefactor
+                    * 1j
+                )
+            elif "Q" in var_sym.name:
+                diagonal = np.exp(charge_grid.make_linspace() * prefactor * 1j)
+                exp_i_theta = sparse.dia_matrix(
+                    (diagonal, [0]),
+                    shape=(charge_grid.pt_count, charge_grid.pt_count),
+                ).tocsc()
         elif var_basis == "harmonic":
             osc_length = self.get_osc_param(var_index, which_param="length")
             if "θ" in var_sym.name:
@@ -582,8 +621,10 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
         """Dispatch to the basis-appropriate builder for extended-variable operators."""
         if self.hierarchical_diagonalization:
             return self._build_extended_operators_hierarchical()
-        if self.ext_basis == "discretized":
+        if self.ext_basis in ("discretized", "discretized-phi"):
             return self._build_extended_operators_discretized()
+        if self.ext_basis == "discretized-charge":
+            return self._build_extended_operators_discretized_charge()
         if self.ext_basis == "harmonic":
             if self.is_purely_harmonic:
                 return self._build_extended_operators_purely_harmonic()
@@ -624,6 +665,38 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
             for short_op_name, op_func in nonwrapped_ops.items()
             for sym_variable in extended_vars[short_op_name]
         }
+
+    def _build_extended_operators_discretized_charge(self) -> dict[str, Callable]:
+        """Extended-variable operators on a discretized continuous-charge grid."""
+        nonwrapped_ops: dict[str, Callable[..., Any]] = {
+            "position": _charge_operator,
+            "cos": _cos_phi_charge_grid,
+            "sin": _sin_phi_charge_grid,
+            "momentum": _phi_operator_charge_grid,
+            "momentum_squared": _phi_squared_charge_grid,
+        }
+        extended_vars = self.vars["extended"]
+        operators = {
+            sym_variable.name
+            + "_operator": make_grid_operator_method(
+                op_func, int(get_trailing_number(sym_variable.name))
+            )
+            for short_op_name, op_func in nonwrapped_ops.items()
+            for sym_variable in extended_vars[short_op_name]
+        }
+        for symbol in extended_vars["sin"]:
+            if symbol.name.startswith("sin2piQ"):
+                op_func = _sin_2pi_q_operator
+                operators[symbol.name + "_operator"] = make_grid_operator_method(
+                    op_func, int(get_trailing_number(symbol.name))
+                )
+        for symbol in extended_vars["cos"]:
+            if symbol.name.startswith("cos2piQ"):
+                op_func = _cos_2pi_q_operator
+                operators[symbol.name + "_operator"] = make_grid_operator_method(
+                    op_func, int(get_trailing_number(symbol.name))
+                )
+        return operators
 
     def _build_extended_operators_harmonic(self) -> dict[str, Callable]:
         """Extended-variable operators in the (non-purely-harmonic) harmonic basis."""

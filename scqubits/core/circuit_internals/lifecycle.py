@@ -115,6 +115,9 @@ class LifecycleMixin(ABC, CircuitProtocol):
             self.discretized_phi_range[var_index] = self.parent.discretized_phi_range[
                 var_index
             ]
+            self.discretized_charge_range[
+                var_index
+            ] = self.parent.discretized_charge_range[var_index]
         # sync ext_basis
         subsys_index_in_parent = self.parent.subsystems.index(self)
         self.ext_basis = self.parent.ext_basis[subsys_index_in_parent]

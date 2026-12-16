@@ -135,6 +135,7 @@ class CircuitRoutines(
     closure_branches: list[Any]
     cutoff_names: list[str]
     discretized_phi_range: dict[int, Any]
+    discretized_charge_range: dict[int, Any]
     ext_basis: Any
     transformation_matrix: Any
     use_dynamic_flux_grouping: bool
@@ -174,6 +175,7 @@ class CircuitRoutines(
         "system_hierarchy",
         "subsystem_trunc_dims",
         "discretized_phi_range",
+        "discretized_charge_range",
         "cutoff_names",
         "closure_branches",
         "external_fluxes",
@@ -318,7 +320,7 @@ class CircuitRoutines(
     ##############################################
 
     def set_discretized_phi_range(
-        self, var_indices: tuple[int], phi_range: tuple[float]
+        self, var_indices: tuple[int, ...], phi_range: tuple[float, float]
     ) -> None:
         """Set the flux range for discretized phi basis or for plotting.
 
@@ -343,6 +345,34 @@ class CircuitRoutines(
                     f"Variable with index {var_index} is not an extended variable."
                 )
             self.discretized_phi_range[var_index] = phi_range
+        self.operators_by_name = self._set_operators()
+
+    def set_discretized_charge_range(
+        self, var_indices: tuple[int, ...], charge_range: tuple[float, float]
+    ) -> None:
+        """Set the charge range for discretized charge basis.
+
+        Parameters
+        ----------
+        var_indices:
+            Variable indices whose range should be changed
+        charge_range:
+            The desired range for each of the discretized charge variables
+        """
+        if self.hierarchical_diagonalization:
+            for var_index in var_indices:
+                subsys_index = self.get_subsystem_index(var_index)
+                self.subsystems[subsys_index].set_discretized_charge_range(
+                    (var_index,), charge_range
+                )
+                self._store_updated_subsystem_index(subsys_index)
+
+        for var_index in var_indices:
+            if var_index not in self.var_categories["extended"]:
+                raise ValueError(
+                    f"Variable with index {var_index} is not an extended variable."
+                )
+            self.discretized_charge_range[var_index] = charge_range
         self.operators_by_name = self._set_operators()
 
     def set_and_return(self, attr_name: str, value: Any) -> "CircuitRoutines":
@@ -381,19 +411,42 @@ class CircuitRoutines(
                 ext_basis.append(subsys.get_ext_basis())
             return ext_basis  # type: ignore[return-value]
 
+    def _grid_for_extended_var_index(
+        self, var_index: int
+    ) -> discretization.Grid1d:
+        """Build the grid for an extended variable in its selected basis."""
+        cutoff = self.cutoffs_dict()[var_index]
+        basis = self._basis_for_var_index(var_index)
+        if basis == "discretized-charge":
+            charge_range = self.discretized_charge_range[var_index]
+            return discretization.Grid1d(
+                charge_range[0],
+                charge_range[1],
+                cutoff,
+            )
+
+        phi_range = self.discretized_phi_range[var_index]
+        return discretization.Grid1d(
+            phi_range[0],
+            phi_range[1],
+            cutoff,
+        )
+
+    def _dimension_for_var_index(self, var_index: int) -> int:
+        """Return the Hilbert-space dimension of one dynamic variable."""
+        cutoff = self.cutoffs_dict()[var_index]
+        if var_index in self.var_categories["periodic"]:
+            return 2 * cutoff + 1
+        return cutoff
+
     # *****************************************************************
     # **** Functions to construct the operators for the Hamiltonian ****
     # *****************************************************************
     def discretized_grids_dict_for_vars(self):
-        """Build a ``{var_index: Grid1d}`` mapping for extended/periodic variables."""
-        cutoffs_dict = self.cutoffs_dict()
+        """Build grids for extended and periodic variables in their native bases."""
         grids = {}
         for i in self.var_categories["extended"]:
-            grids[i] = discretization.Grid1d(
-                self.discretized_phi_range[i][0],
-                self.discretized_phi_range[i][1],
-                cutoffs_dict[i],
-            )
+            grids[i] = self._grid_for_extended_var_index(i)
         for i in self.var_categories["periodic"]:
             grids[i] = discretization.Grid1d(
                 -np.pi, np.pi, self._default_grid_phi.pt_count
@@ -422,13 +475,8 @@ class CircuitRoutines(
     def _collect_cutoff_values(self):
         """Yield per-degree-of-freedom Hilbert-space dimensions for this instance."""
         if not self.hierarchical_diagonalization:
-            cutoff_dict = self.get_cutoffs()
-            for cutoff_name in cutoff_dict:
-                for cutoff in cutoff_dict[cutoff_name]:
-                    if "cutoff_n" in cutoff_name:
-                        yield 2 * cutoff + 1
-                    elif "cutoff_ext" in cutoff_name:
-                        yield cutoff
+            for var_index in self.dynamic_var_indices:
+                yield self._dimension_for_var_index(var_index)
         else:
             for idx, _ in enumerate(self.system_hierarchy):
                 if isinstance(self.subsystem_trunc_dims[idx], list):
@@ -461,12 +509,9 @@ class CircuitRoutines(
         dynamic_var_indices = self.dynamic_var_indices.copy()
         var_index_pos = dynamic_var_indices.index(var_index)
 
-        cutoffs_dict = self.cutoffs_dict()
-        for var_idx in cutoffs_dict:
-            if var_idx in self.var_categories["periodic"]:
-                cutoffs_dict[var_idx] = 2 * cutoffs_dict[var_idx] + 1
-
-        var_dim_list = [cutoffs_dict[var_idx] for var_idx in dynamic_var_indices]
+        var_dim_list = [
+            self._dimension_for_var_index(var_idx) for var_idx in dynamic_var_indices
+        ]
 
         if self.type_of_matrices == "dense":
             matrix_format = "array"

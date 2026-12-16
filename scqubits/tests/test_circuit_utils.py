@@ -35,6 +35,15 @@ from scqubits.core.circuit_internals.discretized_phi_operators import (
     _phi_operator,
     _sin_phi,
 )
+from scqubits.core.circuit_internals.discretized_charge_operators import (
+    _charge_operator,
+    _cos_phi as _cos_phi_charge_grid,
+    _cos_2pi_q_operator,
+    _i_d_dq_operator as _phi_operator_charge_grid,
+    _i_d2_dq2_operator,
+    _sin_2pi_q_operator,
+    _sin_phi as _sin_phi_charge_grid,
+)
 from scqubits.core.circuit_internals.input import example_circuit
 from scqubits.core.circuit_internals.sympy_helpers import (
     _generate_symbols_list,
@@ -116,6 +125,38 @@ class TestExampleCircuit:
         with pytest.raises(AttributeError, match="not available"):
             example_circuit("not_a_qubit")
 
+
+class TestDiscretizedChargeOperators:
+    def test_charge_operators_use_charge_grid(self):
+        grid = discretization.Grid1d(-5.0, 5.0, 5)
+        charge_values = grid.make_linspace()
+
+        assert np.allclose(_charge_operator(grid).diagonal(), charge_values)
+        assert np.allclose(
+            _charge_operator(grid).power(2).diagonal(), charge_values**2
+        )
+
+    def test_phase_and_trigonometric_operators_are_hermitian(self):
+        grid = discretization.Grid1d(-5.0, 5.0, 7)
+        phi_operator = _phi_operator_charge_grid(grid)
+        phi_squared_operator = _i_d2_dq2_operator(grid)
+        cos_operator = _cos_phi_charge_grid(grid)
+        sin_operator = _sin_phi_charge_grid(grid)
+        cos_2pi_q_operator = _cos_2pi_q_operator(grid)
+        sin_2pi_q_operator = _sin_2pi_q_operator(grid)
+
+        assert np.allclose(phi_operator.toarray(), phi_operator.getH().toarray())
+        assert np.allclose(
+            phi_squared_operator.toarray(), phi_squared_operator.getH().toarray()
+        )
+        assert np.allclose(cos_operator.toarray(), cos_operator.getH().toarray())
+        assert np.allclose(sin_operator.toarray(), sin_operator.getH().toarray())
+        assert np.allclose(
+            cos_2pi_q_operator.toarray(), cos_2pi_q_operator.getH().toarray()
+        )
+        assert np.allclose(
+            sin_2pi_q_operator.toarray(), sin_2pi_q_operator.getH().toarray()
+        )
 
 class TestTruncationTemplate:
     def test_flat_hierarchy(self):

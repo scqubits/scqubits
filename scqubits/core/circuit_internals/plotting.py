@@ -126,12 +126,8 @@ class CircuitPlot(ABC, CircuitProtocol):
             if set(relevant_indices) & set(subsystem.dynamic_var_indices):
                 wf_shape = list(wf_new_basis.shape)
                 wf_shape[wf_dim] = [
-                    (
-                        getattr(subsystem, cutoff_attrib)
-                        if "ext" in cutoff_attrib
-                        else (2 * getattr(subsystem, cutoff_attrib) + 1)
-                    )
-                    for cutoff_attrib in subsystem.cutoff_names
+                    subsystem._dimension_for_var_index(var_index)
+                    for var_index in subsystem.dynamic_var_indices
                 ]
                 wf_new_basis = wf_new_basis.reshape(flatten_list_recursive(wf_shape))
         return wf_new_basis
@@ -355,12 +351,8 @@ class CircuitPlot(ABC, CircuitProtocol):
         else:
             wf_original_basis = wf.reshape(
                 *[
-                    (
-                        getattr(self, cutoff_attrib)
-                        if "ext" in cutoff_attrib
-                        else (2 * getattr(self, cutoff_attrib) + 1)
-                    )
-                    for cutoff_attrib in self.cutoff_names
+                    self._dimension_for_var_index(var_index)
+                    for var_index in self.dynamic_var_indices
                 ]
             )
         return wf_original_basis
@@ -604,7 +596,10 @@ class CircuitPlot(ABC, CircuitProtocol):
                 else:
                     var_types.append("Dimensionless flux, periodic variable:")
             if var_index in self.var_categories["extended"]:
-                var_types.append("Dimensionless flux, extended variable:")
+                if self._basis_for_var_index(var_index) == "discretized-charge":
+                    var_types.append("Continuous charge, extended variable:")
+                else:
+                    var_types.append("Dimensionless flux, extended variable:")
 
         if len(var_indices) == 1:
             return self._plot_wf_pdf_1D(
@@ -675,7 +670,14 @@ class CircuitPlot(ABC, CircuitProtocol):
                         .values()
                     ),
                 )
-                labels.append(r"$\theta_{{{}}}$".format(str(var_indices[index_order])))
+                var_index = var_indices[index_order]
+                if (
+                    var_index in self.var_categories["extended"]
+                    and self._basis_for_var_index(var_index) == "discretized-charge"
+                ):
+                    labels.append(r"$Q_{{{}}}$".format(str(var_index)))
+                else:
+                    labels.append(r"$\theta_{{{}}}$".format(str(var_index)))
         wavefunc_grid = discretization.GridSpec(np.asarray(grids))
 
         wavefunc = storage.WaveFunctionOnGrid(wavefunc_grid, wf_plot)
@@ -756,26 +758,36 @@ class CircuitPlot(ABC, CircuitProtocol):
             # changing the tick frequency for axes
             self._set_charge_axis_locator(axes.xaxis, cutoff_n, max_visible_cutoff=7)
         else:
+            var_index = var_indices[0]
+            is_charge_grid = (
+                var_index in self.var_categories["extended"]
+                and self._basis_for_var_index(var_index) == "discretized-charge"
+            )
+            variable_label = "Q" if is_charge_grid else r"\theta"
             wavefunc = storage.WaveFunction(
-                basis_labels=grids_per_varindex_dict[var_indices[0]].make_linspace(),
+                basis_labels=grids_per_varindex_dict[var_index].make_linspace(),
                 amplitudes=wf_plot,
             )
             if mode == "abs":
-                ylabel = r"$|\psi(\theta_{{{}}})|$".format(str(var_indices[0]))
+                ylabel = r"$|\psi({}_{{{}}})|$".format(
+                    variable_label, str(var_index)
+                )
             elif mode == "abs-sqr":
-                ylabel = r"$|\psi(\theta_{{{}}})|^2$".format(str(var_indices[0]))
+                ylabel = r"$|\psi({}_{{{}}})|^2$".format(
+                    variable_label, str(var_index)
+                )
             elif mode == "real":
-                ylabel = r"$\mathrm{{Re}}(\psi(\theta_{{{}}}))$".format(
-                    str(var_indices[0])
+                ylabel = r"$\mathrm{{Re}}(\psi({}_{{{}}}))$".format(
+                    variable_label, str(var_index)
                 )
             elif mode == "imag":
-                ylabel = r"$\mathrm{{Im}}(\psi(\theta_{{{}}}))$".format(
-                    str(var_indices[0])
+                ylabel = r"$\mathrm{{Im}}(\psi({}_{{{}}}))$".format(
+                    variable_label, str(var_index)
                 )
             fig, axes = plot.wavefunction1d_nopotential(
                 wavefunc,
                 0,
-                xlabel=r"$\theta_{{{}}}$".format(str(var_indices[0])),
+                xlabel=r"${}_{{{}}}$".format(variable_label, str(var_index)),
                 ylabel=ylabel,
                 **kwargs,
             )
