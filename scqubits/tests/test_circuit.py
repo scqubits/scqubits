@@ -83,6 +83,69 @@ class TestCircuit:
         with pytest.raises(ValueError, match="positive integer"):
             circ.set_discretized_charge_range((1,), (-4, 4))
 
+    @staticmethod
+    def test_exp_i_operator_uses_exact_grid_translations():
+        import sympy as sm
+
+        hamiltonian = sm.parse_expr("Q1**2 + cos(θ1)")
+        var_charge = sm.symbols("Q1")
+        var_phase = sm.symbols("θ1")
+        divisions_per_period = 8
+
+        phi_circ = scq.Circuit(
+            input_string=None,
+            symbolic_hamiltonian=hamiltonian,
+            ext_basis="discretized-phi",
+        )
+        phi_circ.cutoff_ext_1 = divisions_per_period
+        phi_circ.set_discretized_phi_range((1,), 2)
+        phi_grid = phi_circ.discretized_grids_dict_for_vars()[1]
+        exp_i_2pi_q = phi_circ.exp_i_operator(var_charge, 2 * np.pi)
+        if hasattr(exp_i_2pi_q, "toarray"):
+            exp_i_2pi_q = exp_i_2pi_q.toarray()
+        expected_phi_shift = np.zeros((phi_grid.pt_count, phi_grid.pt_count))
+        phi_indices = np.arange(phi_grid.pt_count - divisions_per_period)
+        expected_phi_shift[
+            phi_indices, phi_indices + divisions_per_period
+        ] = 1.0
+        assert np.array_equal(exp_i_2pi_q, expected_phi_shift)
+
+        phi_cos_circ = scq.Circuit(
+            input_string=None,
+            symbolic_hamiltonian=sm.cos(2 * sm.pi * var_charge),
+            ext_basis="discretized-phi",
+        )
+        phi_cos_circ.cutoff_ext_1 = divisions_per_period
+        phi_cos_circ.set_discretized_phi_range((1,), 2)
+        expected_phi_cos = 0.5 * (
+            expected_phi_shift + expected_phi_shift.conj().T
+        )
+        assert np.allclose(phi_cos_circ.hamiltonian(), expected_phi_cos)
+
+        charge_circ = scq.Circuit(
+            input_string=None,
+            symbolic_hamiltonian=hamiltonian,
+            ext_basis="discretized-charge",
+        )
+        charge_circ.cutoff_ext_1 = divisions_per_period
+        charge_circ.set_discretized_charge_range((1,), 3)
+        charge_grid = charge_circ.discretized_grids_dict_for_vars()[1]
+        exp_i_phase = charge_circ.exp_i_operator(var_phase, 1.0)
+        if hasattr(exp_i_phase, "toarray"):
+            exp_i_phase = exp_i_phase.toarray()
+        expected_charge_shift = np.zeros(
+            (charge_grid.pt_count, charge_grid.pt_count)
+        )
+        charge_indices = np.arange(divisions_per_period, charge_grid.pt_count)
+        expected_charge_shift[
+            charge_indices, charge_indices - divisions_per_period
+        ] = 1.0
+        assert np.array_equal(exp_i_phase, expected_charge_shift)
+        expected_charge_hamiltonian = np.diag(charge_grid.make_linspace() ** 2) + 0.5 * (
+            expected_charge_shift + expected_charge_shift.conj().T
+        )
+        assert np.allclose(charge_circ.hamiltonian(), expected_charge_hamiltonian)
+
     @pytest.mark.parametrize(
         "EJ, EC, EL, flux",
         [

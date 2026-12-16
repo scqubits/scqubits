@@ -26,6 +26,7 @@ from scipy import sparse
 from scipy.sparse import csc_matrix
 
 from scqubits.core import discretization
+from scqubits.core.circuit_internals.grid_operators import grid_translation_operator
 
 
 def _charge_operator(grid: discretization.Grid1d) -> csc_matrix:
@@ -57,6 +58,9 @@ def _exp_i_phi_operator(
     grid: discretization.Grid1d, prefactor: float = 1.0
 ) -> csc_matrix:
     r"""Return :math:`\exp(i\,\mathrm{prefactor}\,\phi)` on the charge grid."""
+    translation = grid_translation_operator(grid, -prefactor)
+    if translation is not None:
+        return translation
     return cast(
         csc_matrix, sparse.linalg.expm(_i_d_dq_operator(grid) * prefactor * 1j)
     )

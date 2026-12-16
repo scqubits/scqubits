@@ -77,6 +77,7 @@ from scqubits.core.circuit_internals.discretized_charge_operators import (
     _sin_2pi_q_operator,
     _sin_phi as _sin_phi_charge_grid,
 )
+from scqubits.core.circuit_internals.grid_operators import grid_translation_operator
 from scqubits.core.circuit_internals import junction_assembly
 from scqubits.core.circuit_internals._protocols import CircuitProtocol
 from scqubits.core.circuit_internals.operator_factories import (
@@ -426,17 +427,25 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
                     (diagonal, [0]), shape=(phi_grid.pt_count, phi_grid.pt_count)
                 ).tocsc()
             elif "Q" in var_sym.name:
-                exp_i_theta = sp.linalg.expm(
-                    _i_d_dphi_operator(phi_grid).toarray() * prefactor * 1j
-                )
+                translation = grid_translation_operator(phi_grid, prefactor)
+                if translation is not None:
+                    exp_i_theta = translation
+                else:
+                    exp_i_theta = sp.linalg.expm(
+                        _i_d_dphi_operator(phi_grid).toarray() * prefactor * 1j
+                    )
         elif var_basis == "discretized-charge":
             charge_grid = self.discretized_grids_dict_for_vars()[var_index]
             if "θ" in var_sym.name:
-                exp_i_theta = sp.linalg.expm(
-                    _phi_operator_charge_grid(charge_grid).toarray()
-                    * prefactor
-                    * 1j
-                )
+                translation = grid_translation_operator(charge_grid, -prefactor)
+                if translation is not None:
+                    exp_i_theta = translation
+                else:
+                    exp_i_theta = sp.linalg.expm(
+                        _phi_operator_charge_grid(charge_grid).toarray()
+                        * prefactor
+                        * 1j
+                    )
             elif "Q" in var_sym.name:
                 diagonal = np.exp(charge_grid.make_linspace() * prefactor * 1j)
                 exp_i_theta = sparse.dia_matrix(

@@ -39,6 +39,7 @@ from scqubits.core.circuit_internals.discretized_charge_operators import (
     _charge_operator,
     _cos_phi as _cos_phi_charge_grid,
     _cos_2pi_q_operator,
+    _exp_i_phi_operator,
     _i_d_dq_operator as _phi_operator_charge_grid,
     _i_d2_dq2_operator,
     _sin_2pi_q_operator,
@@ -157,6 +158,24 @@ class TestDiscretizedChargeOperators:
         assert np.allclose(
             sin_2pi_q_operator.toarray(), sin_2pi_q_operator.getH().toarray()
         )
+
+    def test_phase_exponential_is_exact_charge_grid_shift(self):
+        divisions_per_period = 10
+        grid = discretization.Grid1d(-3.0, 3.0, 6 * divisions_per_period + 1)
+
+        exp_i_phi = _exp_i_phi_operator(grid)
+        expected = sparse.diags(
+            np.ones(grid.pt_count - divisions_per_period),
+            offsets=-divisions_per_period,
+            shape=(grid.pt_count, grid.pt_count),
+            format="csc",
+        )
+        assert np.array_equal(exp_i_phi.toarray(), expected.toarray())
+        assert np.allclose(
+            _cos_phi_charge_grid(grid).toarray(),
+            (0.5 * (expected + expected.getH())).toarray(),
+        )
+
 
 class TestTruncationTemplate:
     def test_flat_hierarchy(self):
