@@ -12,7 +12,7 @@
 """Operators on a uniformly discretized continuous-charge grid.
 
 The charge operator is diagonal on this grid. The conjugate phase operator is
-represented by ``i * d/dQ`` using the nonperiodic finite-difference stencil
+represented by ``i * d/dn`` using the nonperiodic finite-difference stencil
 provided by :class:`~scqubits.core.discretization.Grid1d`.
 """
 
@@ -35,12 +35,12 @@ def _charge_operator(grid: discretization.Grid1d) -> csc_matrix:
 
 
 def _i_d_dq_operator(grid: discretization.Grid1d) -> csc_matrix:
-    r"""Return the phase operator :math:`\phi = i\,d/dQ`."""
+    r"""Return the phase operator :math:`\phi = i\,d/dn`."""
     return cast(csc_matrix, grid.first_derivative_matrix(prefactor=1j))
 
 
 def _i_d2_dq2_operator(grid: discretization.Grid1d) -> csc_matrix:
-    r"""Return the squared phase operator :math:`\phi^2 = -d^2/dQ^2`.
+    r"""Return the squared phase operator :math:`\phi^2 = -d^2/dn^2`.
 
     Parameters
     ----------
@@ -79,14 +79,14 @@ def _sin_phi(grid: discretization.Grid1d) -> csc_matrix:
 
 
 def _sin_2pi_q_operator(grid: discretization.Grid1d) -> csc_matrix:
-    """Return ``sin(2*pi*Q)`` on a discretized-charge grid."""
+    """Return ``sin(2*pi*n)`` on a discretized-charge grid."""
     return cast(
         csc_matrix, sparse.diags(np.sin(2 * np.pi * grid.make_linspace()), format="csc")
     )
 
 
 def _cos_2pi_q_operator(grid: discretization.Grid1d) -> csc_matrix:
-    """Return ``cos(2*pi*Q)`` on a discretized-charge grid."""
+    """Return ``cos(2*pi*n)`` on a discretized-charge grid."""
     return cast(
         csc_matrix, sparse.diags(np.cos(2 * np.pi * grid.make_linspace()), format="csc")
     )

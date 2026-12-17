@@ -144,8 +144,8 @@ class Subsystem(  # type: ignore[misc]
     free_charges: list[Sympy.Symbol]
         list of free charge variables
     var_categories: dict[VarCategoryKey, list[int]]
-        dictionary with keys "periodic", "extended", "free", "frozen" and values as
-        the indices of the respective variable types
+        dictionary with keys "periodic", "extended", "free", "frozen", and "sigma",
+        and values as the indices of the respective variable types
     cutoff_names: list[str]
         list of cutoff names for the variables
     discretized_phi_range: dict[int, int]
@@ -429,6 +429,10 @@ class Circuit(  # type: ignore[misc]
         optional override for the eigensystem solver routine, by default ``None``
     esys_method_options:
         keyword options forwarded to ``esys_method``, by default ``None``
+    var_categories:
+        mapping from mode type (``"periodic"``, ``"extended"``, ``"free"``,
+        ``"frozen"``, or ``"sigma"``) to the indices of modes of that type.
+        Required when ``symbolic_hamiltonian`` is provided.
 
     Attributes
     ----------
@@ -443,8 +447,8 @@ class Circuit(  # type: ignore[misc]
     free_charges: list[sm.Symbol]
         list of free charge variables
     var_categories: dict[VarCategoryKey, list[int]]
-        dictionary with keys "periodic", "extended", "free", "frozen" and values as
-        the indices of the respective variable types
+        dictionary with keys "periodic", "extended", "free", "frozen", and "sigma",
+        and values as the indices of the respective variable types
     cutoff_names: list[str]
         list of cutoff names for the variables
     discretized_phi_range: dict[int, int]
@@ -486,6 +490,7 @@ class Circuit(  # type: ignore[misc]
         evals_method_options: dict | None = None,
         esys_method: Callable | str | None = None,
         esys_method_options: dict | None = None,
+        var_categories: dict[VarCategoryKey, list[int]] | None = None,
     ):
         if from_file is _FROM_FILE_UNSET:
             from_file = True  # historic default
@@ -538,6 +543,7 @@ class Circuit(  # type: ignore[misc]
             self._from_symbolic_hamiltonian(
                 symbolic_hamiltonian=symbolic_hamiltonian,
                 symbolic_param_dict=symbolic_param_dict,
+                var_categories=var_categories,
                 initiate_sym_calc=initiate_sym_calc,
                 truncated_dim=truncated_dim,
                 ext_basis=ext_basis,
@@ -622,6 +628,7 @@ class Circuit(  # type: ignore[misc]
         self,
         symbolic_hamiltonian: sm.Expr,
         symbolic_param_dict: dict[str, float],
+        var_categories: dict[VarCategoryKey, list[int]] | None,
         initiate_sym_calc: bool,
         truncated_dim: int,
         ext_basis: ExtBasisChoice,
@@ -632,6 +639,10 @@ class Circuit(  # type: ignore[misc]
         ----------
         symbolic_hamiltonian:
             the symbolic Hamiltonian expression that defines the circuit.
+        var_categories:
+            mapping from mode type to indices of modes present in the
+            Hamiltonian. Required because ``n_i`` is used for charge in both
+            periodic and extended modes.
         symbolic_param_dict:
             mapping from symbolic-parameter names to numerical default values.
             Entries whose name contains ``"ng"`` or ``"Φ"`` are skipped (these are
@@ -646,7 +657,23 @@ class Circuit(  # type: ignore[misc]
             In a discretized basis, ``cutoff_ext_<index>`` sets divisions per
             period.
         """
-        self.hamiltonian_symbolic = symbolic_hamiltonian
+        if var_categories is None:
+            raise ValueError(
+                "var_categories must be provided when initializing a Circuit "
+                "from a symbolic Hamiltonian."
+            )
+        self._symbolic_var_categories = {
+            category: list(indices) for category, indices in var_categories.items()
+        }
+        # ``Q_i`` was used for extended-mode charge in older symbolic
+        # Hamiltonians. Normalize it so all circuit charge operators use ``n_i``.
+        self.hamiltonian_symbolic = symbolic_hamiltonian.xreplace(
+            {
+                symbol: sm.symbols(f"n{get_trailing_number(symbol.name)}")
+                for symbol in symbolic_hamiltonian.free_symbols
+                if re.fullmatch(r"Q\d+", symbol.name)
+            }
+        )
 
         self.symbolic_params = {}
         for param_str in symbolic_param_dict:
@@ -1102,7 +1129,9 @@ class Circuit(  # type: ignore[misc]
             ) from exc
 
     def _read_symbolic_hamiltonian(
-        self, symbolic_hamiltonian: sm.Expr
+        self,
+        symbolic_hamiltonian: sm.Expr,
+        mode_categories: dict[VarCategoryKey, list[int]],
     ) -> tuple[
         list[sm.Expr], list[sm.Expr], list[sm.Expr], dict[VarCategoryKey, list[int]]
     ]:
@@ -1114,27 +1143,51 @@ class Circuit(  # type: ignore[misc]
         ----------
         symbolic_hamiltonian:
             symbolic expression for the Hamiltonian whose free symbols are inspected
-            to identify external fluxes, offset charges, free charges, and variable
-            categories
+            to identify external fluxes, offset charges, and free charges.
+        mode_categories:
+            explicit mapping from mode type to variable indices. Charge and phase
+            symbols are not sufficient to distinguish periodic from extended modes.
 
         Returns
         -------
         Tuple ``(external_fluxes, offset_charges, free_charges, var_categories)``
         where the first three entries are lists of sympy symbols and
         ``var_categories`` is a dictionary mapping the keys ``"periodic"``,
-        ``"extended"``, ``"free"``, ``"frozen"`` to sorted lists of variable
-        indices.
+        ``"extended"``, ``"free"``, ``"frozen"``, and ``"sigma"`` to sorted lists
+        of variable indices.
         """
+        supported_categories: tuple[VarCategoryKey, ...] = (
+            "periodic",
+            "extended",
+            "free",
+            "frozen",
+            "sigma",
+        )
+        unknown_categories = set(mode_categories) - set(supported_categories)
+        if unknown_categories:
+            raise ValueError(
+                f"Unsupported var_categories keys: {sorted(unknown_categories)}"
+            )
+        var_categories: dict[VarCategoryKey, list[int]] = {
+            "periodic": sorted(mode_categories.get("periodic", [])),
+            "extended": sorted(mode_categories.get("extended", [])),
+            "free": sorted(mode_categories.get("free", [])),
+            "frozen": sorted(mode_categories.get("frozen", [])),
+            "sigma": sorted(mode_categories.get("sigma", [])),
+        }
+        all_indices = [
+            index for indices in var_categories.values() for index in indices
+        ]
+        if any(not isinstance(index, int) or index < 1 for index in all_indices):
+            raise ValueError("Mode indices in var_categories must be positive integers.")
+        if len(all_indices) != len(set(all_indices)):
+            raise ValueError("Each mode index may appear in only one var_categories list.")
+
         free_symbols = symbolic_hamiltonian.free_symbols
         external_fluxes = []
         offset_charges = []
         free_charges = []
-        var_categories: dict[VarCategoryKey, list[int]] = {
-            "periodic": [],
-            "extended": [],
-            "free": [],
-            "frozen": [],
-        }
+        operator_indices = set()
         for var_sym in free_symbols:
             if re.match(r"^ng\d+$", var_sym.name):
                 offset_charges.append(var_sym)
@@ -1142,15 +1195,16 @@ class Circuit(  # type: ignore[misc]
                 free_charges.append(var_sym)
             elif re.match(r"^Φ\d+$", var_sym.name):
                 external_fluxes.append(var_sym)
-            elif re.match(r"^n\d+$", var_sym.name):
-                var_index = get_trailing_number(var_sym.name)
-                var_categories["periodic"].append(var_index)
-            elif re.match(r"^Q\d+$", var_sym.name):
-                var_index = get_trailing_number(var_sym.name)
-                var_categories["extended"].append(var_index)
-        var_categories = {
-            category: sorted(var_categories[category]) for category in var_categories
-        }
+            elif self._is_symbol_charge(var_sym) or self._is_symbol_phase(var_sym):
+                operator_indices.add(get_trailing_number(var_sym.name))
+        categorized_indices = set(all_indices)
+        uncategorized_indices = operator_indices - categorized_indices
+        if uncategorized_indices:
+            raise ValueError(
+                "Every charge or phase index in symbolic_hamiltonian must be "
+                "listed in var_categories; missing indices: "
+                f"{sorted(uncategorized_indices)}"
+            )
         return external_fluxes, offset_charges, free_charges, var_categories
 
     def _configure_sym_hamiltonian(
@@ -1203,17 +1257,18 @@ class Circuit(  # type: ignore[misc]
             True if system_hierarchy is not None else False
         )
 
-        self.is_purely_harmonic = self._is_expression_purely_harmonic(
-            self.hamiltonian_symbolic
-        )
-
         (
             self.external_fluxes,
             self.offset_charges,
             self.free_charges,
             self.var_categories,
-        ) = self._read_symbolic_hamiltonian(self.hamiltonian_symbolic)
+        ) = self._read_symbolic_hamiltonian(
+            self.hamiltonian_symbolic, self._symbolic_var_categories
+        )
 
+        self.is_purely_harmonic = self._is_expression_purely_harmonic(
+            self.hamiltonian_symbolic
+        )
         self._install_var_properties()
 
         self.potential_symbolic = self._generate_sym_potential()

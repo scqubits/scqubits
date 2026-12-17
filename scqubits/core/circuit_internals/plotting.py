@@ -675,7 +675,7 @@ class CircuitPlot(ABC, CircuitProtocol):
                     var_index in self.var_categories["extended"]
                     and self._basis_for_var_index(var_index) == "discretized-charge"
                 ):
-                    labels.append(r"$Q_{{{}}}$".format(str(var_index)))
+                    labels.append(r"$n_{{{}}}$".format(str(var_index)))
                 else:
                     labels.append(r"$\theta_{{{}}}$".format(str(var_index)))
         wavefunc_grid = discretization.GridSpec(np.asarray(grids))
@@ -763,7 +763,7 @@ class CircuitPlot(ABC, CircuitProtocol):
                 var_index in self.var_categories["extended"]
                 and self._basis_for_var_index(var_index) == "discretized-charge"
             )
-            variable_label = "Q" if is_charge_grid else r"\theta"
+            variable_label = "n" if is_charge_grid else r"\theta"
             wavefunc = storage.WaveFunction(
                 basis_labels=grids_per_varindex_dict[var_index].make_linspace(),
                 amplitudes=wf_plot,

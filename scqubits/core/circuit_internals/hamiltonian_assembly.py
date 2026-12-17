@@ -167,12 +167,12 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
         for i in range(num_oscs):
             for j in range(num_oscs):
                 if i == j:
-                    EC[i, j] = hamiltonian.coeff(f"Q{ext_var_indices[i]}**2") / 4
+                    EC[i, j] = hamiltonian.coeff(f"n{ext_var_indices[i]}**2") / 4
                     EL[i, j] = hamiltonian.coeff(f"θ{ext_var_indices[i]}**2") * 2
                 else:
                     EC[i, j] = (
                         hamiltonian.coeff(
-                            f"Q{ext_var_indices[i]}*Q{ext_var_indices[j]}"
+                            f"n{ext_var_indices[i]}*n{ext_var_indices[j]}"
                         )
                         / 8
                     )
@@ -237,30 +237,30 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
         transformation_matrix:
             matrix relating the original to the new (extended) coordinates
         return_transformed_exprs:
-            if ``True``, return only the transformed ``Q`` and ``θ``
+            if ``True``, return only the transformed ``n`` and ``θ``
             expressions; otherwise return the substituted Hamiltonian.
         """
         ext_var_indices = self.var_categories["extended"]
         num_vars = len(ext_var_indices)
-        Q_vars = [sm.symbols(f"Q{var_idx}") for var_idx in ext_var_indices]
+        n_vars = [sm.symbols(f"n{var_idx}") for var_idx in ext_var_indices]
         θ_vars = [sm.symbols(f"θ{var_idx}") for var_idx in ext_var_indices]
 
-        Qn_vars = [sm.symbols(f"Qn{var_idx}") for var_idx in ext_var_indices]
+        nn_vars = [sm.symbols(f"nn{var_idx}") for var_idx in ext_var_indices]
         θn_vars = [sm.symbols(f"θn{var_idx}") for var_idx in ext_var_indices]
 
-        Q_exprs = np.linalg.inv(transformation_matrix.T).dot(Qn_vars)
+        n_exprs = np.linalg.inv(transformation_matrix.T).dot(nn_vars)
         θ_exprs = transformation_matrix.dot(θn_vars)
         if return_transformed_exprs:
             return np.linalg.inv(transformation_matrix.T).dot(
-                Q_vars
+                n_vars
             ), transformation_matrix.dot(θ_vars)
 
         for idx in range(num_vars):
-            hamiltonian = hamiltonian.subs(Q_vars[idx], Q_exprs[idx]).subs(
+            hamiltonian = hamiltonian.subs(n_vars[idx], n_exprs[idx]).subs(
                 θ_vars[idx], θ_exprs[idx]
             )
         for idx in range(num_vars):
-            hamiltonian = hamiltonian.subs(Qn_vars[idx], Q_vars[idx]).subs(
+            hamiltonian = hamiltonian.subs(nn_vars[idx], n_vars[idx]).subs(
                 θn_vars[idx], θ_vars[idx]
             )
 
@@ -317,7 +317,7 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
 
         # Defining the list of extended variables
         phi_symbols = _generate_symbols_list("θ", self.var_categories["extended"])
-        q_symbols = _generate_symbols_list("Q", self.var_categories["extended"])
+        q_symbols = _generate_symbols_list("n", self.var_categories["extended"])
         sin_phi_symbols = _generate_symbols_list(
             "sinθ", self.var_categories["extended"]
         )
@@ -327,7 +327,7 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
 
         if self.ext_basis in ("discretized", "discretized-phi"):
             momentum_squared_symbols = [
-                sm.symbols("Qs" + str(i)) for i in self.var_categories["extended"]
+                sm.symbols("ns" + str(i)) for i in self.var_categories["extended"]
             ]
             position_symbols = phi_symbols
             momentum_symbols = q_symbols
@@ -340,10 +340,10 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
             position_symbols = q_symbols
             momentum_symbols = phi_symbols
             sin_symbols = sin_phi_symbols + _generate_symbols_list(
-                "sin2piQ", self.var_categories["extended"]
+                "sin2pin", self.var_categories["extended"]
             )
             cos_symbols = cos_phi_symbols + _generate_symbols_list(
-                "cos2piQ", self.var_categories["extended"]
+                "cos2pin", self.var_categories["extended"]
             )
         elif self.ext_basis == "harmonic":
             a_symbols = [sm.symbols(f"a{i}") for i in self.var_categories["extended"]]
@@ -351,7 +351,7 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
             Nh_symbols = [sm.symbols(f"Nh{i}") for i in self.var_categories["extended"]]
             pos_symbols = [sm.symbols(f"θ{i}") for i in self.var_categories["extended"]]
             momentum_symbols = [
-                sm.symbols(f"Q{i}") for i in self.var_categories["extended"]
+                sm.symbols(f"n{i}") for i in self.var_categories["extended"]
             ]
             sin_symbols = sin_phi_symbols
             cos_symbols = cos_phi_symbols
@@ -405,10 +405,14 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
         Parameters
         ----------
         var_sym:
-            sympy symbol identifying the variable (e.g. ``θ1`` or ``Q1``).
+            sympy symbol identifying the variable (e.g. ``θ1`` or ``n1``).
         prefactor:
             real prefactor multiplying the variable inside the exponential.
         """
+        if not (
+            self._is_symbol_charge(var_sym) or self._is_symbol_phase(var_sym)
+        ):
+            raise ValueError("var_sym must identify a charge n_i or phase θ_i.")
         var_index = get_trailing_number(var_sym.name)
         var_basis = self._basis_for_var_index(var_index)
         exp_i_theta: csc_matrix | ndarray
@@ -421,12 +425,12 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
             )
         elif var_basis in ("discretized", "discretized-phi"):
             phi_grid = self.discretized_grids_dict_for_vars()[var_index]
-            if "θ" in var_sym.name:
+            if self._is_symbol_phase(var_sym):
                 diagonal = np.exp(phi_grid.make_linspace() * prefactor * 1j)
                 exp_i_theta = sparse.dia_matrix(
                     (diagonal, [0]), shape=(phi_grid.pt_count, phi_grid.pt_count)
                 ).tocsc()
-            elif "Q" in var_sym.name:
+            elif self._is_symbol_charge(var_sym):
                 translation = grid_translation_operator(phi_grid, prefactor)
                 if translation is not None:
                     exp_i_theta = translation
@@ -436,7 +440,7 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
                     )
         elif var_basis == "discretized-charge":
             charge_grid = self.discretized_grids_dict_for_vars()[var_index]
-            if "θ" in var_sym.name:
+            if self._is_symbol_phase(var_sym):
                 translation = grid_translation_operator(charge_grid, -prefactor)
                 if translation is not None:
                     exp_i_theta = translation
@@ -446,7 +450,7 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
                         * prefactor
                         * 1j
                     )
-            elif "Q" in var_sym.name:
+            elif self._is_symbol_charge(var_sym):
                 diagonal = np.exp(charge_grid.make_linspace() * prefactor * 1j)
                 exp_i_theta = sparse.dia_matrix(
                     (diagonal, [0]),
@@ -454,12 +458,12 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
                 ).tocsc()
         elif var_basis == "harmonic":
             osc_length = self.get_osc_param(var_index, which_param="length")
-            if "θ" in var_sym.name:
+            if self._is_symbol_phase(var_sym):
                 exp_argument_op = op.a_plus_adag_sparse(
                     self.cutoffs_dict()[var_index],
                     prefactor=(osc_length / 2**0.5),
                 )
-            elif "Q" in var_sym.name:
+            elif self._is_symbol_charge(var_sym):
                 exp_argument_op = op.iadag_minus_ia_sparse(
                     self.cutoffs_dict()[var_index],
                     prefactor=(osc_length * 2**0.5) ** -1,
@@ -516,7 +520,7 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
             ]
         )
         for list_idx, var_index in enumerate(self.var_categories["extended"]):
-            ECi = float(hamiltonian_sym.coeff(f"Q{var_index}**2").cancel()) / 4
+            ECi = float(hamiltonian_sym.coeff(f"n{var_index}**2").cancel()) / 4
             ELi = float(hamiltonian_sym.coeff(f"θ{var_index}**2").cancel()) * 2
             osc_freqs[var_index] = (8 * ELi * ECi) ** 0.5
             osc_lengths[var_index] = (8.0 * ECi / ELi) ** 0.25
@@ -531,7 +535,7 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
         Parameters
         ----------
         operator_name:
-            name of the symbolic operator (e.g. ``"Q1"``, ``"θ2"``, ``"a1"``,
+            name of the symbolic operator (e.g. ``"n1"``, ``"θ2"``, ``"a1"``,
             ``"ad1"`` or ``"Nh1"``) to produce a method for.
         """
 
@@ -558,33 +562,33 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
                 where m is the number of given eigenvectors.
             """
             var_index = get_trailing_number(operator_name)
-            Q_new, θ_new = self._transform_hamiltonian(
+            n_new, θ_new = self._transform_hamiltonian(
                 hamiltonian=self.hamiltonian_symbolic,
                 transformation_matrix=self.osc_eigvecs,
                 return_transformed_exprs=True,
             )
             main_op_type = [
                 optypename
-                for optypename in ["Q", "θ", "ad", "a", "Nh"]
+                for optypename in ["n", "θ", "ad", "a", "Nh"]
                 if optypename in operator_name
             ][0]
             op_exprs = dict(
                 zip(
-                    ["Q", "θ"],
+                    ["n", "θ"],
                     [
-                        Q_new[self.var_categories["extended"].index(var_index)],
+                        n_new[self.var_categories["extended"].index(var_index)],
                         θ_new[self.var_categories["extended"].index(var_index)],
                     ],
                 )
             )
-            ops: dict[str, Any] = dict.fromkeys(["Q", "θ"])
+            ops: dict[str, Any] = dict.fromkeys(["n", "θ"])
             for optype in ops:
                 terms = op_exprs[optype].as_ordered_terms()
                 operator: Any = 0
                 for term in terms:
                     sym_var_index = get_trailing_number(term.free_symbols.pop().name)
                     term_op: csc_matrix | ndarray
-                    if optype == "Q":
+                    if optype == "n":
                         term_op = op.iadag_minus_ia_sparse(
                             getattr(self, f"cutoff_ext_{sym_var_index}"),
                             prefactor=1 / (self.osc_lengths[sym_var_index] * 2**0.5),
@@ -602,7 +606,7 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
             annihilation_operator = (
                 1
                 / 2**0.5
-                * (ops["θ"] / old_osc_length + 1j * ops["Q"] * old_osc_length)
+                * (ops["θ"] / old_osc_length + 1j * ops["n"] * old_osc_length)
             )
             if main_op_type == "a":
                 operator = annihilation_operator
@@ -694,13 +698,13 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
             for sym_variable in extended_vars[short_op_name]
         }
         for symbol in extended_vars["sin"]:
-            if symbol.name.startswith("sin2piQ"):
+            if symbol.name.startswith("sin2pin"):
                 op_func = _sin_2pi_q_operator
                 operators[symbol.name + "_operator"] = make_grid_operator_method(
                     op_func, int(get_trailing_number(symbol.name))
                 )
         for symbol in extended_vars["cos"]:
-            if symbol.name.startswith("cos2piQ"):
+            if symbol.name.startswith("cos2pin"):
                 op_func = _cos_2pi_q_operator
                 operators[symbol.name + "_operator"] = make_grid_operator_method(
                     op_func, int(get_trailing_number(symbol.name))
@@ -819,7 +823,7 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
             Operator name without the ``_operator`` suffix. The naming
             convention is documented in the developer's manual §8: e.g.
             ``"n1"`` (charge in periodic basis), ``"θ1"`` (phase),
-            ``"cosθ1"`` / ``"sinθ1"`` (trig of phase), ``"Q1"`` (charge
+            ``"cosθ1"`` / ``"sinθ1"`` (trig of phase), ``"n1"`` (charge
             in extended basis), ``"a1"`` / ``"ad1"`` / ``"Nh1"``
             (annihilation / creation / number in harmonic basis), or
             ``"I"`` (identity).
@@ -949,12 +953,12 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
         Operator identified by ``operator_name``.
         """
         if not self.hierarchical_diagonalization:
-            # if the operator_name is a Qsn operator (which is possible when self is a
+            # if the operator_name is an nsn operator (which is possible when self is a
             # purely harmonic subsystem when using HD) then return the operator
             # constructed using ladder operators
-            if re.fullmatch(r"Qs\d+", operator_name) and self.is_purely_harmonic:
+            if re.fullmatch(r"ns\d+", operator_name) and self.is_purely_harmonic:
                 var_index = get_trailing_number(operator_name)
-                return self.get_operator_by_name(f"Q{var_index}") ** 2
+                return self.get_operator_by_name(f"n{var_index}") ** 2
 
             return qt.Qobj(getattr(self, operator_name + "_operator")()) ** (
                 power if power else 1
@@ -1063,12 +1067,12 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
                 prefactor=(self.osc_lengths[var_index] / 2**0.5),
             )
             theta_operator = self._kron_operator(theta_operator, var_index)
-            Q_operator: csc_matrix | ndarray = op.iadag_minus_ia_sparse(
+            charge_operator: csc_matrix | ndarray = op.iadag_minus_ia_sparse(
                 cutoff,
                 prefactor=1 / (self.osc_lengths[var_index] * 2**0.5),
             )
-            Q_operator = self._kron_operator(Q_operator, var_index)
-            operator_dict[f"Q{var_index}"] = qt.Qobj(Q_operator)
+            charge_operator = self._kron_operator(charge_operator, var_index)
+            operator_dict[f"n{var_index}"] = qt.Qobj(charge_operator)
             operator_dict[f"θ{var_index}"] = qt.Qobj(theta_operator)
         return self._sparsity_adaptive(
             Qobj_to_scipy_csc_matrix(

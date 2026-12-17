@@ -977,6 +977,10 @@ class SymbolicCircuit(serializers.Serializable, SymbolicCircuitGraph):
                 symbols(f"Q{var_index}"),
                 symbols(f"n{var_index}") + symbols(f"ng{var_index}"),
             )
+        for var_index in self.var_categories["extended"]:
+            branch_voltage_expr = branch_voltage_expr.subs(
+                symbols(f"Q{var_index}"), symbols(f"n{var_index}")
+            )
         return branch_voltage_expr * (
             1 / (8 * branch.parameters[_capacitance_variable_for_branch(branch.type)])
         )
@@ -1183,6 +1187,10 @@ class SymbolicCircuit(serializers.Serializable, SymbolicCircuitGraph):
             hamiltonian_symbolic = hamiltonian_symbolic.subs(
                 symbols(f"Q{var_index}"),
                 symbols(f"n{var_index}") + symbols(f"ng{var_index}"),
+            )
+        for var_index in self.var_categories["extended"]:
+            hamiltonian_symbolic = hamiltonian_symbolic.subs(
+                symbols(f"Q{var_index}"), symbols(f"n{var_index}")
             )
 
         return round_symbolic_expr(hamiltonian_symbolic.expand(), 12)

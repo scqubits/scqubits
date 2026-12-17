@@ -713,9 +713,9 @@ The full naming inventory (per `_build_extended_operators_*`,
 
 - *Periodic charge*: `n1_operator`, `n2_operator`, …
 - *Periodic trig*: `cosθ1_operator`, `sinθ1_operator`, …
-- *Extended position/momentum*: `θ1_operator`, `Q1_operator`, …
-- *Discretized extras*: `Qs1_operator` (charge-squared, used for
-  ``Q^2`` terms in the discretized basis).
+- *Extended position/momentum*: `θ1_operator`, `n1_operator`, …
+- *Discretized extras*: `ns1_operator` (charge-squared, used for
+  ``n^2`` terms in the discretized basis).
 - *Harmonic-basis extras*: `a1_operator`, `ad1_operator` (annihilation,
   creation), `Nh1_operator` (number).
 - *Identity*: `I_operator`.
@@ -979,8 +979,8 @@ Internal-use methods worth knowing:
 - `_generate_hamiltonian_sym_for_numerics(...)` — bridge between
   `hamiltonian_symbolic` (the pure symbolic form) and
   `_hamiltonian_sym_for_numerics` (the form with identity-matrix
-  placeholders ready for numerical substitution). Marks `Q**2` as
-  `Qs<i>` in the discretized basis so it can be replaced with
+  placeholders ready for numerical substitution). Marks `n**2` as
+  `ns<i>` in the discretized basis so it can be replaced with
   `_i_d2_dphi2_operator`. Tags external fluxes with `* I * 2π` and
   offset charges with `* I` via a single batched
   `xreplace(dict)`.
@@ -992,8 +992,8 @@ Internal-use methods worth knowing:
   numeric values into a sympy expression by iterating over
   `symbolic_params` and calling `subs` once per symbol.
 - `_replace_mat_mul_operator(term)` — turns a sympy product
-  `θ1 * θ2 * Q3` into the Python-string form
-  `θ1_operator() @ θ2_operator() @ Q3_operator()` for downstream
+  `θ1 * θ2 * n3` into the Python-string form
+  `θ1_operator() @ θ2_operator() @ n3_operator()` for downstream
   evaluation.
 - `_get_eval_hamiltonian_string(H)` — produces the Python-expression
   string that gets `eval()`-ed inside
@@ -1052,7 +1052,11 @@ it from external code.
 Circuit.from_yaml_file(path, ...)
 Circuit.from_yaml_string(yaml_text, ...)
 Circuit(input_string=..., from_file=...)     # legacy
-Circuit(symbolic_hamiltonian=expr, symbolic_param_dict=..., ...)
+Circuit(
+    symbolic_hamiltonian=expr,
+    var_categories={"periodic": [1], "extended": [2]},
+    symbolic_param_dict=...,
+)
 ```
 
 The last form bypasses YAML parsing entirely. Internally it goes
@@ -1066,12 +1070,12 @@ of the symbolic-Hamiltonian path:**
   unavailable.
 - `Circuit.configure(...)` rejects `closure_branches=`,
   `use_dynamic_flux_grouping=True`, and `generate_noise_methods=True`
-  with `ValueError` on the symbolic-Hamiltonian path. The
-  `transformation_matrix=` argument is *silently ignored* on this
-  path — the configure call accepts it without raising, but it is
-  not consumed by `_configure_sym_hamiltonian`.
-- Variable indices and names must already be encoded in the input
-  expression (e.g. `θ1`, `Q1`, `n1`, `ng1`).
+  with `ValueError` on the symbolic-Hamiltonian path. Supplying
+  `transformation_matrix=` also raises `ValueError`; the symbolic path
+  has no graph-derived transformation matrix.
+- Supply `var_categories` to identify each mode type; charge symbols
+  use `n<i>` for both periodic and extended modes (with phase symbols
+  written as `θ<i>`). Offset charges remain `ng<i>`.
 
 ### 13.3 Lifecycle methods
 

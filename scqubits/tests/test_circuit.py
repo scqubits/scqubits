@@ -35,10 +35,11 @@ class TestCircuit:
     def test_discretized_phi_basis_choice():
         import sympy as sm
 
-        hamiltonian = sm.parse_expr("0.5*Q1**2 + 0.5*θ1**2 + cos(θ1)")
+        hamiltonian = sm.parse_expr("0.5*n1**2 + 0.5*θ1**2 + cos(θ1)")
         circ = scq.Circuit(
             input_string=None,
             symbolic_hamiltonian=hamiltonian,
+            var_categories={"extended": [1]},
             ext_basis="discretized-phi",
         )
         circ.cutoff_ext_1 = 9
@@ -54,10 +55,11 @@ class TestCircuit:
     def test_discretized_charge_basis_and_range_setter():
         import sympy as sm
 
-        hamiltonian = sm.parse_expr("0.5*Q1**2 + 0.5*θ1**2 + cos(θ1)")
+        hamiltonian = sm.parse_expr("0.5*n1**2 + 0.5*θ1**2 + cos(θ1)")
         circ = scq.Circuit(
             input_string=None,
             symbolic_hamiltonian=hamiltonian,
+            var_categories={"extended": [1]},
             ext_basis="discretized-charge",
         )
         assert circ.discretized_charge_range[1] == 5
@@ -69,10 +71,10 @@ class TestCircuit:
         assert np.allclose(grid.make_linspace(), np.linspace(-4.0, 4.0, 73))
         assert np.isclose(grid.grid_spacing(), 1 / 9)
         assert np.allclose(
-            circ.Q1_operator().diagonal(), np.linspace(-4.0, 4.0, 73)
+            circ.n1_operator().diagonal(), np.linspace(-4.0, 4.0, 73)
         )
         assert np.allclose(
-            circ.cos2piQ1_operator().diagonal(),
+            circ.cos2pin1_operator().diagonal(),
             np.cos(2 * np.pi * grid.make_linspace()),
         )
         phase_operator = circ.θ1_operator()
@@ -87,14 +89,15 @@ class TestCircuit:
     def test_exp_i_operator_uses_exact_grid_translations():
         import sympy as sm
 
-        hamiltonian = sm.parse_expr("Q1**2 + cos(θ1)")
-        var_charge = sm.symbols("Q1")
+        hamiltonian = sm.parse_expr("n1**2 + cos(θ1)")
+        var_charge = sm.symbols("n1")
         var_phase = sm.symbols("θ1")
         divisions_per_period = 8
 
         phi_circ = scq.Circuit(
             input_string=None,
             symbolic_hamiltonian=hamiltonian,
+            var_categories={"extended": [1]},
             ext_basis="discretized-phi",
         )
         phi_circ.cutoff_ext_1 = divisions_per_period
@@ -113,6 +116,7 @@ class TestCircuit:
         phi_cos_circ = scq.Circuit(
             input_string=None,
             symbolic_hamiltonian=sm.cos(2 * sm.pi * var_charge),
+            var_categories={"extended": [1]},
             ext_basis="discretized-phi",
         )
         phi_cos_circ.cutoff_ext_1 = divisions_per_period
@@ -125,6 +129,7 @@ class TestCircuit:
         charge_circ = scq.Circuit(
             input_string=None,
             symbolic_hamiltonian=hamiltonian,
+            var_categories={"extended": [1]},
             ext_basis="discretized-charge",
         )
         charge_circ.cutoff_ext_1 = divisions_per_period
@@ -145,6 +150,41 @@ class TestCircuit:
             expected_charge_shift + expected_charge_shift.conj().T
         )
         assert np.allclose(charge_circ.hamiltonian(), expected_charge_hamiltonian)
+
+    @staticmethod
+    def test_symbolic_hamiltonian_requires_mode_categories():
+        import sympy as sm
+
+        with pytest.raises(ValueError, match="var_categories must be provided"):
+            scq.Circuit(
+                input_string=None,
+                symbolic_hamiltonian=sm.Symbol("n1") ** 2,
+            )
+
+    @staticmethod
+    def test_legacy_extended_charge_symbol_is_normalized():
+        import sympy as sm
+
+        circ = scq.Circuit(
+            input_string=None,
+            symbolic_hamiltonian=sm.Symbol("Q1") ** 2 + sm.Symbol("θ1") ** 2,
+            var_categories={"extended": [1]},
+            ext_basis="harmonic",
+        )
+        assert sm.Symbol("Q1") not in circ.hamiltonian_symbolic.free_symbols
+        assert sm.Symbol("n1") in circ.hamiltonian_symbolic.free_symbols
+
+    @staticmethod
+    def test_symbolic_circuit_uses_n_for_extended_charge():
+        import sympy as sm
+
+        circ = scq.Circuit.from_yaml_string(
+            "branches:\n- [L, 0, 1, 1]\n- [C, 0, 1, 1]\n",
+            ext_basis="harmonic",
+        )
+        assert circ.var_categories["extended"] == [1]
+        assert sm.Symbol("n1") in circ.hamiltonian_symbolic.free_symbols
+        assert sm.Symbol("Q1") not in circ.hamiltonian_symbolic.free_symbols
 
     @pytest.mark.parametrize(
         "EJ, EC, EL, flux",
@@ -251,12 +291,13 @@ class TestCircuit:
         import sympy as sm
 
         sym_hamiltonian = sm.parse_expr(
-            "0.25*θ3**2 + 2.0*Q3**2 + 0.790697674419*Q2**2 + 0.45*θ2**2 + 7.674418604651*n1**2 + 7.674418604651*ng1**2 - 1.0*cos(θ1) + 0.5*θ2*θ3 + 1.395348837209*Q2*n1 + 1.395348837209*Q2*ng1 + 15.348837209302*n1*ng1"
+            "0.25*θ3**2 + 2.0*n3**2 + 0.790697674419*n2**2 + 0.45*θ2**2 + 7.674418604651*n1**2 + 7.674418604651*ng1**2 - 1.0*cos(θ1) + 0.5*θ2*θ3 + 1.395348837209*n2*n1 + 1.395348837209*n2*ng1 + 15.348837209302*n1*ng1"
         )
         circ = scq.Circuit(
             input_string=None,
             symbolic_hamiltonian=sym_hamiltonian,
             symbolic_param_dict={"ng1": 0},
+            var_categories={"periodic": [1], "extended": [2, 3]},
             ext_basis="harmonic",
         )
         circ.cutoff_n_1 = 20
@@ -282,12 +323,13 @@ class TestCircuit:
         import sympy as sm
 
         sym_hamiltonian = sm.parse_expr(
-            "0.25*θ3**2 + 2.0*Q3**2 + 0.790697674419*Q2**2 + 0.45*θ2**2 + 7.674418604651*n1**2 + 7.674418604651*ng1**2 - 1.0*cos(θ1) + 0.5*θ2*θ3 + 1.395348837209*Q2*n1 + 1.395348837209*Q2*ng1 + 15.348837209302*n1*ng1"
+            "0.25*θ3**2 + 2.0*n3**2 + 0.790697674419*n2**2 + 0.45*θ2**2 + 7.674418604651*n1**2 + 7.674418604651*ng1**2 - 1.0*cos(θ1) + 0.5*θ2*θ3 + 1.395348837209*n2*n1 + 1.395348837209*n2*ng1 + 15.348837209302*n1*ng1"
         )
         circ = scq.Circuit(
             input_string=None,
             symbolic_hamiltonian=sym_hamiltonian,
             symbolic_param_dict={"ng1": 0},
+            var_categories={"periodic": [1], "extended": [2, 3]},
             ext_basis="harmonic",
         )
         with pytest.raises(ValueError, match="transformation_matrix"):
@@ -491,7 +533,7 @@ class TestCircuit:
         # Generating necessary operators and time dependent coefficients
         H_mesolve, *H_sym_ref = circ.hamiltonian_for_qutip_dynamics(
             free_var_func_dict={"Φ1": flux, "ng1": charge},
-            extra_terms="Q1*ng1",
+            extra_terms="n1*ng1",
             prefactor=np.pi * 2,
         )
         # H_mesolve can be used to evolve the system using qutip functions like mesolve

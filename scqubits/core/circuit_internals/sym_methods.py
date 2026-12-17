@@ -70,26 +70,15 @@ class CircuitSymMethods(ABC, CircuitProtocol):
         return any(hamiltonian.atoms(operator) for operator in trigonometric_operators)
 
     @staticmethod
-    def _is_symbol_periodic_charge(sym: sm.Symbol) -> bool:
-        """Return True if ``sym`` is a periodic charge symbol of the form ``n<index>``.
+    def _is_symbol_charge(sym: sm.Symbol) -> bool:
+        """Return True if ``sym`` is a charge symbol of the form ``n<index>``.
 
         Parameters
         ----------
         sym:
             sympy symbol whose name is tested
         """
-        return sym.name[0] == "n" and sym.name[1:].isnumeric()
-
-    @staticmethod
-    def _is_symbol_continuous_charge(sym: sm.Symbol) -> bool:
-        """Return True if ``sym`` is a continuous charge symbol of the form ``Q<index>``.
-
-        Parameters
-        ----------
-        sym:
-            sympy symbol whose name is tested
-        """
-        return sym.name[0] == "Q" and sym.name[1:].isnumeric()
+        return sym.name.startswith("n") and sym.name[1:].isnumeric()
 
     @staticmethod
     def _is_symbol_phase(sym: sm.Symbol) -> bool:
@@ -103,35 +92,27 @@ class CircuitSymMethods(ABC, CircuitProtocol):
         return sym.name[0] == "θ" and sym.name[1:].isnumeric()
 
     @staticmethod
-    def _find_and_categorize_variable_indices(
+    def _find_charge_and_phase_variable_indices(
         hamiltonian: sm.Expr,
-    ) -> tuple[set[int], set[int], set[int]]:
-        """Categorize variable indices appearing in ``hamiltonian`` by symbol type.
-
-        Returns three sets of trailing-number indices: those of periodic charge
-        symbols, continuous charge symbols, and phase symbols, respectively.
+    ) -> tuple[set[int], set[int]]:
+        """Return the indices of charge and phase symbols in ``hamiltonian``.
 
         Parameters
         ----------
         hamiltonian:
             symbolic Hamiltonian expression to inspect
         """
-        periodic_var_indices = set(
+        charge_var_indices = set(
             get_trailing_number(symbol.name)
             for symbol in hamiltonian.free_symbols
-            if CircuitSymMethods._is_symbol_periodic_charge(symbol)
-        )
-        extended_var_indices = set(
-            get_trailing_number(symbol.name)
-            for symbol in hamiltonian.free_symbols
-            if CircuitSymMethods._is_symbol_continuous_charge(symbol)
+            if CircuitSymMethods._is_symbol_charge(symbol)
         )
         phase_var_indices = set(
             get_trailing_number(symbol.name)
             for symbol in hamiltonian.free_symbols
             if CircuitSymMethods._is_symbol_phase(symbol)
         )
-        return periodic_var_indices, extended_var_indices, phase_var_indices
+        return charge_var_indices, phase_var_indices
 
     def _is_expression_purely_harmonic(self, hamiltonian: sm.Expr) -> bool:
         """Check if the Hamiltonian is purely harmonic.
@@ -145,15 +126,16 @@ class CircuitSymMethods(ABC, CircuitProtocol):
         if self._contains_trigonometric_terms(hamiltonian):
             return False
         # if the hamiltonian contains any charge operator of periodic variables, return false
-        (
-            periodic_charge_variable_index,
-            extended_charge_variable_index,
-            phase_variable_index,
-        ) = self._find_and_categorize_variable_indices(hamiltonian)
-        if periodic_charge_variable_index:
+        charge_variable_indices, phase_variable_indices = (
+            self._find_charge_and_phase_variable_indices(hamiltonian)
+        )
+        periodic_charge_indices = set(self.var_categories["periodic"])
+        if charge_variable_indices & periodic_charge_indices:
             return False
-        # if the hamiltonian has any DoF where only its charge or flux operator is present, return False
-        if extended_charge_variable_index != phase_variable_index:
+        extended_indices = set(self.var_categories["extended"])
+        extended_charge_indices = charge_variable_indices & extended_indices
+        extended_phase_indices = phase_variable_indices & extended_indices
+        if extended_charge_indices != extended_phase_indices:
             return False
         return True
 
@@ -605,12 +587,12 @@ class CircuitSymMethods(ABC, CircuitProtocol):
         return str(term)
 
     def _render_term_discretized(self, term: sm.Expr) -> str:
-        """Discretized-basis rendering: replace ``*`` with ``@`` between Q operators."""
+        """Discretized-basis rendering: use ``@`` between charge operators."""
         term_var_categories = [get_trailing_number(str(i)) for i in term.free_symbols]
         multiple_extended = (
             len(set(term_var_categories) & set(self.var_categories["extended"])) > 1
         )
-        all_charge = all("Q" in var.name for var in term.free_symbols)
+        all_charge = all(self._is_symbol_charge(var) for var in term.free_symbols)
         if multiple_extended and all_charge:
             return str(term).replace("*", "@")
         return str(term)
@@ -672,7 +654,7 @@ class CircuitSymMethods(ABC, CircuitProtocol):
         if self.ext_basis in ("discretized", "discretized-phi"):
             for i in self.var_categories["extended"]:
                 hamiltonian = hamiltonian.replace(
-                    sm.symbols(f"Q{i}") ** 2, sm.symbols("Qs" + str(i))
+                    sm.symbols(f"n{i}") ** 2, sm.symbols("ns" + str(i))
                 )
         elif self.ext_basis == "discretized-charge":
             for i in self.var_categories["extended"]:
@@ -810,7 +792,7 @@ class CircuitSymMethods(ABC, CircuitProtocol):
                 return 0.5 + 0.02 * np.sin(t * 2)
             free_var_func_dict = {"Φ1": flux_t}
             H = self.hamiltonian_for_qutip_dynamics(
-                free_var_func_dict, extra_terms="0.1*ng*Q1"
+                free_var_func_dict, extra_terms="0.1*ng*n1"
             )
 
         Parameters
@@ -969,15 +951,15 @@ class CircuitSymMethods(ABC, CircuitProtocol):
             var_index_basis = self._basis_for_var_index(var_index)
             if var_index_basis in ("discretized", "discretized-phi"):
                 var_str_discretized += (
-                    f"$(θ{var_index}, Q{var_index}) - {cutoffs_dict[var_index]}$, "
+                    f"$(θ{var_index}, n{var_index}) - {cutoffs_dict[var_index]}$, "
                 )
             if var_index_basis == "discretized-charge":
                 var_str_discretized_charge += (
-                    f"$(θ{var_index}, Q{var_index}) - {cutoffs_dict[var_index]}$, "
+                    f"$(θ{var_index}, n{var_index}) - {cutoffs_dict[var_index]}$, "
                 )
             if var_index_basis == "harmonic":
                 var_str_harmonic += (
-                    f"$(θ{var_index}, Q{var_index}) - {cutoffs_dict[var_index]}$, "
+                    f"$(θ{var_index}, n{var_index}) - {cutoffs_dict[var_index]}$, "
                 )
 
         if var_str_discretized == "  \nDiscretized Phi basis:  ":
@@ -1055,21 +1037,21 @@ class CircuitSymMethods(ABC, CircuitProtocol):
                     sm.sin(1.0 * sm.symbols(f"θ{var_index}")),
                 )
                 .replace(
-                    sm.symbols(f"cos2piQ{var_index}"),
-                    sm.cos(2 * sm.pi * sm.symbols(f"Q{var_index}")),
+                    sm.symbols(f"cos2pin{var_index}"),
+                    sm.cos(2 * sm.pi * sm.symbols(f"n{var_index}")),
                 )
                 .replace(
-                    sm.symbols(f"sin2piQ{var_index}"),
-                    sm.sin(2 * sm.pi * sm.symbols(f"Q{var_index}")),
+                    sm.symbols(f"sin2pin{var_index}"),
+                    sm.sin(2 * sm.pi * sm.symbols(f"n{var_index}")),
                 )
                 .replace(
                     (1.0 * sm.symbols(f"θ{var_index}")),
                     (sm.symbols(f"θ{var_index}")),
                 )
             )
-            # replace Qs with Q^2 etc
+            # replace ns with n^2 etc
             expr_modified = expr_modified.replace(
-                sm.symbols("Qs" + str(var_index)), sm.symbols(f"Q{var_index}") ** 2
+                sm.symbols("ns" + str(var_index)), sm.symbols(f"n{var_index}") ** 2
             )
             expr_modified = expr_modified.replace(
                 sm.symbols("θs" + str(var_index)),

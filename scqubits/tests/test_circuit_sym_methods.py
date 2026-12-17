@@ -41,24 +41,14 @@ class TestContainsTrigonometricTerms:
         assert CircuitSymMethods._contains_trigonometric_terms(expr) is True
 
 
-class TestIsSymbolPeriodicCharge:
+class TestIsSymbolCharge:
     @pytest.mark.parametrize("name", ["n0", "n1", "n23"])
-    def test_periodic_charge_names_recognized(self, name):
-        assert CircuitSymMethods._is_symbol_periodic_charge(sm.symbols(name))
+    def test_charge_names_recognized(self, name):
+        assert CircuitSymMethods._is_symbol_charge(sm.symbols(name))
 
     @pytest.mark.parametrize("name", ["Q1", "θ1", "n", "N1", "ncut", "n_1"])
-    def test_non_periodic_charge_names_rejected(self, name):
-        assert not CircuitSymMethods._is_symbol_periodic_charge(sm.symbols(name))
-
-
-class TestIsSymbolContinuousCharge:
-    @pytest.mark.parametrize("name", ["Q0", "Q1", "Q42"])
-    def test_continuous_charge_names_recognized(self, name):
-        assert CircuitSymMethods._is_symbol_continuous_charge(sm.symbols(name))
-
-    @pytest.mark.parametrize("name", ["n1", "θ1", "q1", "Q"])
-    def test_non_continuous_charge_names_rejected(self, name):
-        assert not CircuitSymMethods._is_symbol_continuous_charge(sm.symbols(name))
+    def test_non_charge_names_rejected(self, name):
+        assert not CircuitSymMethods._is_symbol_charge(sm.symbols(name))
 
 
 class TestIsSymbolPhase:
@@ -71,60 +61,50 @@ class TestIsSymbolPhase:
         assert not CircuitSymMethods._is_symbol_phase(sm.symbols(name))
 
 
-class TestFindAndCategorizeVariableIndices:
+class TestFindChargeAndPhaseVariableIndices:
     def test_empty_expression(self):
-        periodic, extended, phase = (
-            CircuitSymMethods._find_and_categorize_variable_indices(sm.Float(1.0))
+        charge, phase = CircuitSymMethods._find_charge_and_phase_variable_indices(
+            sm.Float(1.0)
         )
-        assert periodic == set()
-        assert extended == set()
+        assert charge == set()
         assert phase == set()
 
-    def test_periodic_only(self):
+    def test_charge_only(self):
         n1, n2 = sm.symbols("n1 n2")
-        periodic, extended, phase = (
-            CircuitSymMethods._find_and_categorize_variable_indices(n1 + n2)
+        charge, phase = (
+            CircuitSymMethods._find_charge_and_phase_variable_indices(n1 + n2)
         )
-        assert periodic == {1, 2}
-        assert extended == set()
-        assert phase == set()
-
-    def test_continuous_only(self):
-        Q1, Q3 = sm.symbols("Q1 Q3")
-        periodic, extended, phase = (
-            CircuitSymMethods._find_and_categorize_variable_indices(Q1 * Q3)
-        )
-        assert periodic == set()
-        assert extended == {1, 3}
+        assert charge == {1, 2}
         assert phase == set()
 
     def test_phase_only(self):
         theta1, theta2 = sm.symbols("θ1 θ2")
-        periodic, extended, phase = (
-            CircuitSymMethods._find_and_categorize_variable_indices(
+        charge, phase = (
+            CircuitSymMethods._find_charge_and_phase_variable_indices(
                 sm.cos(theta1) + theta2
             )
         )
-        assert periodic == set()
-        assert extended == set()
+        assert charge == set()
         assert phase == {1, 2}
 
-    def test_all_three_types_together(self):
-        n1, Q2, theta3 = sm.symbols("n1 Q2 θ3")
-        periodic, extended, phase = (
-            CircuitSymMethods._find_and_categorize_variable_indices(n1 + Q2 + theta3)
+    def test_charge_and_phase_together(self):
+        n1, n2, theta3 = sm.symbols("n1 n2 θ3")
+        charge, phase = (
+            CircuitSymMethods._find_charge_and_phase_variable_indices(
+                n1 + n2 + theta3
+            )
         )
-        assert periodic == {1}
-        assert extended == {2}
+        assert charge == {1, 2}
         assert phase == {3}
 
     def test_ignores_non_categorized_symbols(self):
         # External flux Φ, identity I, arbitrary symbol x should not be
         # picked up.
         n1, Phi, x = sm.symbols("n1 Φ1 x")
-        periodic, extended, phase = (
-            CircuitSymMethods._find_and_categorize_variable_indices(n1 + Phi + x)
+        charge, phase = (
+            CircuitSymMethods._find_charge_and_phase_variable_indices(
+                n1 + Phi + x
+            )
         )
-        assert periodic == {1}
-        assert extended == set()
+        assert charge == {1}
         assert phase == set()
