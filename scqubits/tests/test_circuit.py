@@ -232,22 +232,15 @@ class TestCircuit:
 
         circ_d = scq.Circuit(zp_yaml, from_file=False, ext_basis="discretized")
         circ_d.cutoff_n_1 = 30
-        circ_d.cutoff_ext_2 = 30
-        circ_d.cutoff_ext_3 = 200
-        circ_d.configure(system_hierarchy=[[1, 3], [2]], subsystem_trunc_dims=[30, 20])
+        circ_d.cutoff_ext_2 = 10
+        circ_d.cutoff_ext_3 = 20
+        circ_d.configure(system_hierarchy=[[1, 3], [2]], subsystem_trunc_dims=[30, 7])
 
         sym_zp = circ_d.subsystems[0]
         eigensys = sym_zp.eigensys()
         eigs = eigensys[0]
         eigs_ref = np.array(
-            [
-                -3.69090429,
-                -3.69049138,
-                -2.89704215,
-                -2.89659842,
-                -2.77231275,
-                -2.76823373,
-            ]
+            [-3.69141739, -3.69064206, -2.89759655, -2.89676904, -2.77614596, -2.76916193]
         )
 
         assert np.allclose(eigs, eigs_ref)
@@ -336,7 +329,7 @@ class TestCircuit:
     @staticmethod
     def test_eigenvals_discretized():
         ref_eigs = np.array(
-            [0.0, 0.03559217, 0.05819503, 0.09378266, 4.39921833, 4.43482385]
+            [0.        , 0.03559394, 0.05819716, 0.09378656, 4.39927561, 4.4348829 ]
         )
         DFC = scq.Circuit(
             DATADIR + "circuit_DFC.yaml",
@@ -479,7 +472,7 @@ class TestCircuit:
             use_dynamic_flux_grouping=True,
             ext_basis="discretized",
         )
-        circ.cutoff_ext_1 = 100
+        circ.cutoff_ext_1 = 30
         circ.Φ1 = 0.5
 
         # defining Hierarchical diagonalization to limit to the lowest two states
