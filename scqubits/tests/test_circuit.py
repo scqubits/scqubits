@@ -161,6 +161,13 @@ class TestCircuit:
                 symbolic_hamiltonian=sm.Symbol("n1") ** 2,
             )
 
+        with pytest.raises(ValueError, match="Unsupported var_categories keys"):
+            scq.Circuit(
+                input_string=None,
+                symbolic_hamiltonian=sm.Symbol("n1") ** 2,
+                var_categories={"periodic": [1]},
+            )
+
     @staticmethod
     def test_legacy_extended_charge_symbol_is_normalized():
         import sympy as sm
@@ -286,6 +293,73 @@ class TestCircuit:
         assert np.allclose(eigs, eigs_ref)
 
     @staticmethod
+    def test_discrete_flux_mode_operators():
+        """Discrete-flux modes use a 2*pi-spaced phase lattice."""
+        import sympy as sm
+
+        n1 = sm.symbols("n1")
+        theta1 = sm.symbols("θ1")
+        circ = scq.Circuit(
+            input_string=None,
+            symbolic_hamiltonian=theta1**2 + sm.cos(2 * sm.pi * n1),
+            symbolic_param_dict={},
+            var_categories={"discrete-flux": [1]},
+            initiate_sym_calc=True,
+        )
+        circ.cutoff_n_1 = 2
+
+        theta = circ.get_operator_by_name("θ1").full()
+        assert np.allclose(np.diag(theta), 2 * np.pi * np.arange(-2, 3))
+        assert np.allclose(circ.get_operator_by_name("sinθ1").full(), 0)
+        assert np.allclose(circ.get_operator_by_name("cosθ1").full(), np.eye(5))
+        assert "n1_operator" not in circ.operators_by_name
+
+        translation = np.asarray(circ.exp_i_operator(n1, 2 * np.pi))
+        assert np.count_nonzero(translation) == 4
+        assert np.allclose(np.diag(translation, k=1), np.ones(4))
+        assert np.allclose(
+            circ.hamiltonian(),
+            np.diag(np.diag(theta) ** 2)
+            + 0.5 * (translation + translation.conj().T),
+        )
+        with pytest.raises(ValueError, match="integer multiple of 2\\*pi"):
+            circ.exp_i_operator(n1, np.pi)
+
+        circ.configure(system_hierarchy=[[1]], subsystem_trunc_dims=[3])
+        for operator_name in ("θ1", "sinθ1", "cosθ1"):
+            assert circ.get_operator_by_name(operator_name).shape == (3, 3)
+
+    @staticmethod
+    def test_discrete_flux_rejects_bare_charge():
+        """The discrete-flux charge generator is only defined exponentially."""
+        import sympy as sm
+
+        with pytest.raises(ValueError, match="Bare charge operators"):
+            scq.Circuit(
+                input_string=None,
+                symbolic_hamiltonian=sm.symbols("n1") ** 2,
+                symbolic_param_dict={},
+                var_categories={"discrete-flux": [1]},
+            )
+
+    @staticmethod
+    def test_discrete_charge_charge_exponential_is_diagonal():
+        """Charge exponentials remain diagonal in the discrete-charge basis."""
+        import sympy as sm
+
+        n1, theta1 = sm.symbols("n1 θ1")
+        circ = scq.Circuit(
+            input_string=None,
+            symbolic_hamiltonian=sm.cos(theta1),
+            symbolic_param_dict={},
+            var_categories={"discrete-charge": [1]},
+        )
+        circ.cutoff_n_1 = 2
+        exponential = np.asarray(circ.exp_i_operator(n1, np.pi))
+        charges = np.arange(-2, 3)
+        assert np.allclose(exponential, np.diag(np.exp(1j * np.pi * charges)))
+
+    @staticmethod
     def test_circuit_with_symbolic_hamiltonian():
         """Test for initiating Circuit module with symbolic Hamiltonian."""
         import sympy as sm
@@ -297,7 +371,7 @@ class TestCircuit:
             input_string=None,
             symbolic_hamiltonian=sym_hamiltonian,
             symbolic_param_dict={"ng1": 0},
-            var_categories={"periodic": [1], "extended": [2, 3]},
+            var_categories={"discrete-charge": [1], "extended": [2, 3]},
             ext_basis="harmonic",
         )
         circ.cutoff_n_1 = 20
@@ -329,7 +403,7 @@ class TestCircuit:
             input_string=None,
             symbolic_hamiltonian=sym_hamiltonian,
             symbolic_param_dict={"ng1": 0},
-            var_categories={"periodic": [1], "extended": [2, 3]},
+            var_categories={"discrete-charge": [1], "extended": [2, 3]},
             ext_basis="harmonic",
         )
         with pytest.raises(ValueError, match="transformation_matrix"):

@@ -1712,12 +1712,22 @@ class SymbolicCircuitGraph(ABC):
         periodic_modes: list,
         *,
         track_sigma: bool,
-    ) -> dict[Literal["periodic", "extended", "free", "frozen", "sigma"], list[int]]:
-        """Classify modes into ``periodic`` / ``extended`` / ``free`` / ``frozen``
-        (and optionally ``sigma``).
+    ) -> dict[
+        Literal[
+            "discrete-charge",
+            "discrete-flux",
+            "extended",
+            "free",
+            "frozen",
+            "sigma",
+        ],
+        list[int],
+    ]:
+        """Classify modes into discrete-charge / extended / free / frozen
+        categories, with empty discrete-flux and optional sigma categories.
 
         Each mode is checked against the canonical subspaces in
-        precedence order ``Σ → frozen → free → periodic → extended``.
+        precedence order ``Σ → frozen → free → discrete-charge → extended``.
         When ``track_sigma=True`` and the circuit is non-grounded, a
         mode lying in the Σ subspace is recorded in the ``"sigma"``
         bucket; otherwise it is silently skipped (matching the original
@@ -1727,8 +1737,22 @@ class SymbolicCircuitGraph(ABC):
         Returns indices are 1-based to mirror the legacy convention.
         """
         categories: dict[
-            Literal["periodic", "extended", "free", "frozen", "sigma"], list[int]
-        ] = {"periodic": [], "extended": [], "free": [], "frozen": []}
+            Literal[
+                "discrete-charge",
+                "discrete-flux",
+                "extended",
+                "free",
+                "frozen",
+                "sigma",
+            ],
+            list[int],
+        ] = {
+            "discrete-charge": [],
+            "discrete-flux": [],
+            "extended": [],
+            "free": [],
+            "frozen": [],
+        }
         if track_sigma:
             categories["sigma"] = []
 
@@ -1742,7 +1766,7 @@ class SymbolicCircuitGraph(ABC):
             elif self._mode_in_subspace(mode, free_modes):
                 categories["free"].append(x + 1)
             elif self._mode_in_subspace(mode, periodic_modes):
-                categories["periodic"].append(x + 1)
+                categories["discrete-charge"].append(x + 1)
             else:
                 categories["extended"].append(x + 1)
         return categories
@@ -1750,16 +1774,38 @@ class SymbolicCircuitGraph(ABC):
     @staticmethod
     def _warn_unmatched_mode_counts(
         circuit_cats: dict[
-            Literal["periodic", "extended", "free", "frozen", "sigma"], list[int]
+            Literal[
+                "discrete-charge",
+                "discrete-flux",
+                "extended",
+                "free",
+                "frozen",
+                "sigma",
+            ],
+            list[int],
         ],
         user_cats: dict[
-            Literal["periodic", "extended", "free", "frozen", "sigma"], list[int]
+            Literal[
+                "discrete-charge",
+                "discrete-flux",
+                "extended",
+                "free",
+                "frozen",
+                "sigma",
+            ],
+            list[int],
         ],
         enable_warnings: bool,
     ) -> None:
         """Warn when the user-supplied transformation has fewer modes of any kind
         than the canonical (auto-generated) basis."""
-        for mode_type in ("periodic", "extended", "free", "frozen"):
+        for mode_type in (
+            "discrete-charge",
+            "discrete-flux",
+            "extended",
+            "free",
+            "frozen",
+        ):
             num_extra_modes = len(circuit_cats[mode_type]) - len(user_cats[mode_type])
             if num_extra_modes > 0 and enable_warnings:
                 warnings.warn(
@@ -1772,7 +1818,17 @@ class SymbolicCircuitGraph(ABC):
 
     def check_transformation_matrix(
         self, transformation_matrix: ndarray, enable_warnings: bool = True
-    ) -> dict[Literal["periodic", "extended", "free", "frozen", "sigma"], list[int]]:
+    ) -> dict[
+        Literal[
+            "discrete-charge",
+            "discrete-flux",
+            "extended",
+            "free",
+            "frozen",
+            "sigma",
+        ],
+        list[int],
+    ]:
         """Identify the different modes in a user-provided transformation matrix.
 
         Parameters
@@ -1909,7 +1965,17 @@ class SymbolicCircuitGraph(ABC):
         pos_frozen: list[int],
         pos_Σ: list[int],
         is_grounded: bool,
-    ) -> dict[Literal["periodic", "extended", "free", "frozen", "sigma"], list[int]]:
+    ) -> dict[
+        Literal[
+            "discrete-charge",
+            "discrete-flux",
+            "extended",
+            "free",
+            "frozen",
+            "sigma",
+        ],
+        list[int],
+    ]:
         """Translate the ``pos_*`` index buckets into the ``var_categories`` dict.
 
         Each output index is the 1-based position of the variable inside
@@ -1919,9 +1985,10 @@ class SymbolicCircuitGraph(ABC):
         entry equals ``pos_Σ[0]``.
         """
         return {
-            "periodic": [
+            "discrete-charge": [
                 i + 1 for i in range(len(pos_list)) if pos_list[i] in pos_periodic
             ],
+            "discrete-flux": [],
             "extended": [
                 i + 1 for i in range(len(pos_list)) if pos_list[i] in pos_rest
             ],
@@ -1940,7 +2007,17 @@ class SymbolicCircuitGraph(ABC):
         self,
     ) -> tuple[
         ndarray,
-        dict[Literal["periodic", "extended", "free", "frozen", "sigma"], list[int]],
+        dict[
+            Literal[
+                "discrete-charge",
+                "discrete-flux",
+                "extended",
+                "free",
+                "frozen",
+                "sigma",
+            ],
+            list[int],
+        ],
     ]:
         """Construct the variable transformation matrix and variable categories.
 
@@ -1953,8 +2030,8 @@ class SymbolicCircuitGraph(ABC):
         -------
         Tuple ``(transformation_matrix, var_categories)`` where
         ``transformation_matrix`` maps node variables to new variables and
-        ``var_categories`` classifies the variable types (periodic, extended,
-        free, frozen, sigma) for each variable index.
+        ``var_categories`` classifies the variable types (discrete-charge,
+        discrete-flux, extended, free, frozen, sigma) for each variable index.
         """
 
         periodic_modes, frozen_modes, free_modes, Σ = (

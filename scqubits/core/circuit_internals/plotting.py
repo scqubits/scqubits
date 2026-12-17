@@ -52,7 +52,7 @@ class CircuitPlot(ABC, CircuitProtocol):
     # ************* Cutoff accessors (used by both wf and potential) *
     # ****************************************************************
     def _charge_cutoff(self, var_index: int) -> int:
-        """Return the periodic-variable cutoff ``cutoff_n_<var_index>`` in the charge basis."""
+        """Return the discrete-mode cutoff ``cutoff_n_<var_index>``."""
         return getattr(self, f"cutoff_n_{var_index}")
 
     def _extended_cutoff(self, var_index: int) -> int:
@@ -371,8 +371,10 @@ class CircuitPlot(ABC, CircuitProtocol):
         else:
             if var_index in self.var_categories["extended"]:
                 return self.ext_basis
+            if var_index in self.var_categories["discrete-charge"]:
+                return "discrete-charge"
             else:
-                return "periodic"
+                return "discrete-flux"
 
     def _change_to_phi_basis(
         self,
@@ -393,7 +395,7 @@ class CircuitPlot(ABC, CircuitProtocol):
         grids_dict:
             Mapping from variable index to the grid used for the target basis.
         change_discrete_charge_to_phi:
-            If True, periodic (charge-basis) variables are also converted to
+            If True, discrete-charge variables are also converted to
             the discretized phi basis; otherwise they are left in the charge
             basis.
         """
@@ -414,7 +416,7 @@ class CircuitPlot(ABC, CircuitProtocol):
                     var_index,
                     cast(discretization.Grid1d, grids_dict[var_index]),
                 )
-            elif var_basis == "periodic" and change_discrete_charge_to_phi:
+            elif var_basis == "discrete-charge" and change_discrete_charge_to_phi:
                 wf_ext_basis = self._basis_change_n_to_phi(
                     wf_ext_basis,
                     wf_dim,
@@ -448,7 +450,7 @@ class CircuitPlot(ABC, CircuitProtocol):
             eigenvalues and eigenstates of the Circuit instance; if not provided,
             calling this method will perform a diagonalization to obtain these.
         change_discrete_charge_to_phi:
-            If True, periodic (charge-basis) variables are converted to the
+            If True, discrete-charge variables are converted to the
             discretized phi basis before processing; otherwise they remain in
             the charge basis.
         grids_dict:
@@ -547,8 +549,8 @@ class CircuitPlot(ABC, CircuitProtocol):
             object returned by :meth:`eigensys`; used to avoid re-evaluating
             the eigensystem if already computed
         change_discrete_charge_to_phi:
-            if ``True``, plot in the phi basis for periodic variables; if
-            ``False``, plot in the charge basis for periodic variables
+            if ``True``, plot in the phi basis for discrete-charge variables; if
+            ``False``, plot in the charge basis for discrete-charge variables
         zero_calibrate:
             if ``True``, colors are adjusted to use zero wavefunction amplitude
             as the neutral color in the palette
@@ -557,7 +559,7 @@ class CircuitPlot(ABC, CircuitProtocol):
             For extended variables, grids should be of type
             :class:`scqubits.core.discretization.Grid1d`. When the discretized
             phi basis is used for an extended variable, the diagonalization
-            grid is used instead. For periodic variables, the grid is used
+            grid is used instead. For discrete-charge variables, the grid is used
             only if ``change_discrete_charge_to_phi`` is ``True``, specified as
             an integer point count over ``[-pi, pi]``. Missing grids fall back
             to defaults.
@@ -590,11 +592,13 @@ class CircuitPlot(ABC, CircuitProtocol):
         var_types = []
 
         for var_index in var_indices:
-            if var_index in self.var_categories["periodic"]:
+            if var_index in self.var_categories["discrete-charge"]:
                 if not change_discrete_charge_to_phi:
-                    var_types.append("Charge in units of 2e, periodic variable:")
+                    var_types.append("Charge in units of 2e, discrete-charge variable:")
                 else:
-                    var_types.append("Dimensionless flux, periodic variable:")
+                    var_types.append("Dimensionless flux, discrete-charge variable:")
+            if var_index in self.var_categories["discrete-flux"]:
+                var_types.append("Dimensionless flux, discrete-flux variable:")
             if var_index in self.var_categories["extended"]:
                 if self._basis_for_var_index(var_index) == "discretized-charge":
                     var_types.append("Continuous charge, extended variable:")
@@ -645,19 +649,19 @@ class CircuitPlot(ABC, CircuitProtocol):
             mapping from variable index to its
             :class:`scqubits.core.discretization.Grid1d`
         change_discrete_charge_to_phi:
-            if ``True``, periodic variables are plotted in phi basis
+            if ``True``, discrete-charge variables are plotted in phi basis
         zero_calibrate:
             if ``True``, neutral color in the palette corresponds to zero
         kwargs:
             extra keyword arguments forwarded to
             :func:`scqubits.utils.plotting.wavefunction2d`
         """
-        # check if each variable is periodic
+        # Check whether each variable is represented in the discrete-charge basis.
         grids = []
         labels = []
         for index_order in [1, 0]:
             if not change_discrete_charge_to_phi and (
-                var_indices[index_order] in self.var_categories["periodic"]
+                var_indices[index_order] in self.var_categories["discrete-charge"]
             ):
                 cutoff_n = self._charge_cutoff(var_indices[index_order])
                 grids.append([-cutoff_n, cutoff_n, 2 * cutoff_n + 1])
@@ -692,13 +696,13 @@ class CircuitPlot(ABC, CircuitProtocol):
         # change frequency of tick mark for variables in charge basis
         # also force the tick marks to be integers
         if not change_discrete_charge_to_phi:
-            if var_indices[0] in self.var_categories["periodic"]:
+            if var_indices[0] in self.var_categories["discrete-charge"]:
                 self._set_charge_axis_locator(
                     axes.yaxis,
                     self._charge_cutoff(var_indices[0]),
                     max_visible_cutoff=6,
                 )
-            if var_indices[1] in self.var_categories["periodic"]:
+            if var_indices[1] in self.var_categories["discrete-charge"]:
                 self._set_charge_axis_locator(
                     axes.xaxis,
                     self._charge_cutoff(var_indices[1]),
@@ -733,7 +737,7 @@ class CircuitPlot(ABC, CircuitProtocol):
             mapping from variable index to its
             :class:`scqubits.core.discretization.Grid1d`
         change_discrete_charge_to_phi:
-            if ``True``, periodic variables are plotted in phi basis
+            if ``True``, discrete-charge variables are plotted in phi basis
         kwargs:
             extra keyword arguments forwarded to the underlying matplotlib
             plot helper
@@ -741,7 +745,7 @@ class CircuitPlot(ABC, CircuitProtocol):
         var_index = var_indices[0]
 
         if not change_discrete_charge_to_phi and (
-            var_indices[0] in self.var_categories["periodic"]
+            var_indices[0] in self.var_categories["discrete-charge"]
         ):
             ncut = self.cutoffs_dict()[var_indices[0]]
             wavefunc = storage.WaveFunction(
@@ -799,11 +803,13 @@ class CircuitPlot(ABC, CircuitProtocol):
     def _potential_parameter_template(self) -> dict:
         """Return a None-valued dict keyed by every parameter the potential needs.
 
-        The keys are ``θ<index>`` for each extended/periodic variable, plus
+        The keys are ``θ<index>`` for each extended/discrete variable, plus
         the names of all external fluxes and symbolic parameters.
         """
         var_categories = (
-            self.var_categories["extended"] + self.var_categories["periodic"]
+            self.var_categories["extended"]
+            + self.var_categories["discrete-charge"]
+            + self.var_categories["discrete-flux"]
         )
         return dict.fromkeys(
             [f"θ{index}" for index in var_categories]

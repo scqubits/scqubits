@@ -367,8 +367,15 @@ A fifth category, **sigma**, is the center-of-mass mode that arises
 when the circuit is not grounded; its conjugate momentum vanishes and
 it is dropped from the dynamics.
 
+The public mode category for the paper's periodic mode is
+**discrete-charge**. A **discrete-flux** mode is its dual: its phase
+values are integer multiples of `2π`, `θ<i>` is defined, and bare
+`n<i>` is undefined. Discrete-flux modes are currently available only
+when supplied explicitly; topology-based classification does not infer
+them.
+
 `var_categories` is a dict with keys
-`Literal["periodic", "extended", "free", "frozen", "sigma"]`,
+`Literal["discrete-charge", "discrete-flux", "extended", "free", "frozen", "sigma"]`,
 each mapping to a list of 1-based variable indices. The `Literal`
 type is exported as `VarCategoryKey` from `scqubits.core.circuit`
 (not from the top-level `scqubits` namespace).
@@ -386,7 +393,7 @@ The three canonical mode bases come from three different `B`:
 
 | Mode kind | `B = ` | Physical meaning |
 |---|---|---|
-| **periodic_modes** | L branches | No flux drop on any inductor ⇒ no inductive (quadratic-in-θ) potential energy ⇒ potential is purely cos/sin in this variable ⇒ confining only mod 2π. |
+| **periodic_modes** (public key **discrete-charge**) | L branches | No flux drop on any inductor ⇒ no inductive (quadratic-in-θ) potential energy ⇒ potential is purely cos/sin in this variable ⇒ confining only mod 2π. |
 | **frozen_modes** | non-L branches (= C and JJ) | No flux drop on any C or JJ ⇒ no kinetic energy from those branches ⇒ ∂_{θ̇} L = 0 ⇒ Euler-Lagrange becomes algebraic. |
 | **free_modes** | non-C branches (= L and JJ) | No flux drop on any L or JJ ⇒ θ is absent from the potential ⇒ cyclic coordinate ⇒ conjugate momentum conserved. |
 | **LC_modes** | JJ branches only | Used as additional candidates when filling out the basis; each JJ pair produces a candidate "loop" mode. |
@@ -417,7 +424,7 @@ After building the four mode lists plus the Σ vector (added to
    `frozen_modes + free_modes + periodic_modes + LC_modes` in that
    order, accepting each vector that strictly increases the rank of
    the current basis. The order is load-bearing for the
-   classification — frozen wins over free wins over periodic wins
+   classification — frozen wins over free wins over discrete-charge wins
    over LC.
 2. **Standard-basis completion.** Extend to a full-rank basis using
    either the heuristic completion (in
@@ -430,12 +437,12 @@ After building the four mode lists plus the Σ vector (added to
    basis is byte-equivalent to pre-refactor output.
 3. **Single-pass row classification.** Build a
    `dict[tuple, str]` mapping each accepted basis row to its label
-   (precedence: sigma > free > periodic > frozen > rest). Walk the
+   (precedence: sigma > free > discrete-charge > frozen > rest). Walk the
    completed basis once, dropping each row into the right bucket.
    Rows not in any of the canonical mode lists become "rest" =
    *extended*.
 4. **Reorder.** Permute rows so they come out in block order
-   `periodic → extended → free → frozen → sigma`. The permutation
+   `discrete-charge → extended → free → frozen → sigma`. The permutation
    defines `var_categories`.
 
 ### 4.5 `_independent_modes` in detail
@@ -709,10 +716,15 @@ re.sub(r"(?P<x>(θ\d)|(cosθ\d))", r"\g<x>_operator()", H_string)
 ```
 
 The full naming inventory (per `_build_extended_operators_*`,
-`_build_periodic_operators_*`, and `_make_purely_harmonic_operator_method`):
+`_build_discrete_charge_operators_*`,
+`_build_discrete_flux_operator_methods`, and
+`_make_purely_harmonic_operator_method`):
 
-- *Periodic charge*: `n1_operator`, `n2_operator`, …
-- *Periodic trig*: `cosθ1_operator`, `sinθ1_operator`, …
+- *Discrete-charge*: `n1_operator`, `n2_operator`, `cosθ1_operator`,
+  `sinθ1_operator`, …
+- *Discrete-flux*: `θ1_operator`, `cosθ1_operator`,
+  `sinθ1_operator`; no `n1_operator`. `exp_i_operator(n1, 2π)`
+  translates the phase-lattice states.
 - *Extended position/momentum*: `θ1_operator`, `n1_operator`, …
 - *Discretized extras*: `ns1_operator` (charge-squared, used for
   ``n^2`` terms in the discretized basis).
@@ -733,12 +745,13 @@ per-variable closures:
 | Factory | When used | Returns a method that… |
 |---|---|---|
 | `make_grid_operator_method(inner_op, index)` | Discretized-phi extended variables | Evaluates `inner_op` on the variable's `Grid1d` (from `discretized_grids_dict_for_vars`), embeds via `_kron_operator`. |
-| `make_basis_operator_method(inner_op, index, op_type=None)` | Periodic (charge-basis) and harmonic-basis variables | Runs `inner_op` on `cutoffs_dict()[index]`. For harmonic basis with `op_type` in `{"position", "momentum", "sin", "cos"}`, applies the `osc_lengths`-derived prefactor. |
+| `make_basis_operator_method(inner_op, index, op_type=None)` | Discrete-charge and harmonic-basis variables | Runs `inner_op` on `cutoffs_dict()[index]`. For harmonic basis with `op_type` in `{"position", "momentum", "sin", "cos"}`, applies the `osc_lengths`-derived prefactor. |
 | `make_hierarchical_diag_method(symbol_name)` | HD child variables | Retrieves the named operator from the parent subsystem via `get_operator_by_name`, converts to `csc_matrix`. |
 
 The dispatch is done by `_generate_operator_methods`, which calls
-`_build_extended_operator_methods` and
-`_build_periodic_operator_methods`. Each of those calls a
+`_build_extended_operator_methods`,
+`_build_discrete_charge_operator_methods`, and
+`_build_discrete_flux_operator_methods`. Each calls a
 basis-specific helper such as `_build_extended_operators_discretized`
 or `_build_extended_operators_harmonic`.
 
@@ -1054,7 +1067,7 @@ Circuit.from_yaml_string(yaml_text, ...)
 Circuit(input_string=..., from_file=...)     # legacy
 Circuit(
     symbolic_hamiltonian=expr,
-    var_categories={"periodic": [1], "extended": [2]},
+    var_categories={"discrete-charge": [1], "extended": [2]},
     symbolic_param_dict=...,
 )
 ```
@@ -1074,8 +1087,11 @@ of the symbolic-Hamiltonian path:**
   `transformation_matrix=` also raises `ValueError`; the symbolic path
   has no graph-derived transformation matrix.
 - Supply `var_categories` to identify each mode type; charge symbols
-  use `n<i>` for both periodic and extended modes (with phase symbols
-  written as `θ<i>`). Offset charges remain `ng<i>`.
+  use `n<i>` for discrete-charge and extended modes (with phase symbols
+  written as `θ<i>`). Discrete-flux modes use phase-lattice values
+  `θ<i> = 2πm` with cutoff `cutoff_n_<i>`; bare charge operators are
+  undefined, while `exp_i_operator(n<i>, 2π)` translates the lattice.
+  Offset charges remain `ng<i>`.
 
 ### 13.3 Lifecycle methods
 

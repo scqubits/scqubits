@@ -114,11 +114,30 @@ __all__ = [
 # Lookup of bare-operator factories (functions that build a sparse matrix
 # given a basis size) keyed by the short operator-name used in the symbolic
 # variable categories. Periodic variables live in the charge basis.
-_PERIODIC_OP_FUNCS: dict[str, Callable[..., Any]] = {
+_DISCRETE_CHARGE_OP_FUNCS: dict[str, Callable[..., Any]] = {
     "sin": _sin_theta,
     "cos": _cos_theta,
     "number": _n_theta_operator,
 }
+
+
+def _discrete_flux_phase_operator(grid: discretization.Grid1d) -> csc_matrix:
+    """Return the diagonal phase operator on a discrete-flux lattice."""
+    return sparse.diags(grid.make_linspace(), format="csc").tocsc()
+
+
+def _discrete_flux_sin_operator(grid: discretization.Grid1d) -> csc_matrix:
+    """Return sin(theta), which vanishes on the 2*pi-spaced phase lattice."""
+    return sparse.csc_matrix((grid.pt_count, grid.pt_count))
+
+
+def _discrete_flux_cos_operator(grid: discretization.Grid1d) -> csc_matrix:
+    """Return cos(theta), which is identity on the 2*pi-spaced phase lattice."""
+    indices = np.arange(grid.pt_count)
+    return csc_matrix(
+        (np.ones(grid.pt_count), (indices, indices)),
+        shape=(grid.pt_count, grid.pt_count),
+    )
 
 
 class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
@@ -285,10 +304,15 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
         """Set :attr:`vars` to map operator types to their sympy ``Symbol`` lists."""
         if not self.hierarchical_diagonalization:
             return self._set_vars_no_hd()
-        vars = {"periodic": {}, "extended": {}, "identity": [sm.symbols("I")]}
+        vars = {
+            "discrete-charge": {},
+            "discrete-flux": {},
+            "extended": {},
+            "identity": [sm.symbols("I")],
+        }
         for subsys in self.subsystems:
             subsys._set_vars()
-            for var_type in ["periodic", "extended"]:
+            for var_type in ["discrete-charge", "discrete-flux", "extended"]:
                 for operator_type in subsys.vars[var_type]:
                     if operator_type not in vars[var_type]:
                         vars[var_type][operator_type] = subsys.vars[var_type][
@@ -303,17 +327,24 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
 
     def _set_vars_no_hd(self):
         """Populate :attr:`vars` for the no-hierarchical-diagonalization case."""
-        # Defining the list of variables for periodic operators
-        periodic_symbols_sin = _generate_symbols_list(
-            "sinθ", self.var_categories["periodic"]
+        # Defining the list of discrete-charge operators
+        discrete_charge_symbols_sin = _generate_symbols_list(
+            "sinθ", self.var_categories["discrete-charge"]
         )
 
-        periodic_symbols_cos = _generate_symbols_list(
-            "cosθ", self.var_categories["periodic"]
+        discrete_charge_symbols_cos = _generate_symbols_list(
+            "cosθ", self.var_categories["discrete-charge"]
         )
-        periodic_symbols_n = _generate_symbols_list(
-            "n", self.var_categories["periodic"]
+        discrete_charge_symbols_n = _generate_symbols_list(
+            "n", self.var_categories["discrete-charge"]
         )
+        discrete_flux_symbols = {
+            "position": _generate_symbols_list(
+                "θ", self.var_categories["discrete-flux"]
+            ),
+            "sin": _generate_symbols_list("sinθ", self.var_categories["discrete-flux"]),
+            "cos": _generate_symbols_list("cosθ", self.var_categories["discrete-flux"]),
+        }
 
         # Defining the list of extended variables
         phi_symbols = _generate_symbols_list("θ", self.var_categories["extended"])
@@ -358,11 +389,12 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
 
         # setting the attribute self.vars
         self.vars: dict[str, Any] = {
-            "periodic": {
-                "sin": periodic_symbols_sin,
-                "cos": periodic_symbols_cos,
-                "number": periodic_symbols_n,
+            "discrete-charge": {
+                "sin": discrete_charge_symbols_sin,
+                "cos": discrete_charge_symbols_cos,
+                "number": discrete_charge_symbols_n,
             },
+            "discrete-flux": discrete_flux_symbols,
             "identity": [sm.symbols("I")],
         }
 
@@ -409,6 +441,8 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
         prefactor:
             real prefactor multiplying the variable inside the exponential.
         """
+        if not np.isfinite(prefactor):
+            raise ValueError("prefactor must be finite.")
         if not (
             self._is_symbol_charge(var_sym) or self._is_symbol_phase(var_sym)
         ):
@@ -417,12 +451,22 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
         var_basis = self._basis_for_var_index(var_index)
         exp_i_theta: csc_matrix | ndarray
 
-        if var_basis == "periodic":
-            # Periodic-variable invariant: prefactor must be an integer (the
-            # diagonal offset of the resulting dia_matrix).
-            exp_i_theta = _exp_i_theta_operator(
-                self.cutoffs_dict()[var_index], int(prefactor)
-            )
+        if var_basis == "discrete-charge":
+            cutoff = self.cutoffs_dict()[var_index]
+            if self._is_symbol_phase(var_sym):
+                # The phase exponential is periodic only for integer prefactors.
+                shift = int(round(prefactor))
+                if not np.isclose(prefactor, shift, rtol=0.0, atol=1e-10):
+                    raise ValueError(
+                        "For a discrete-charge mode, exponentials of phase "
+                        "require an integer prefactor."
+                    )
+                exp_i_theta = _exp_i_theta_operator(cutoff, shift)
+            else:
+                charges = np.arange(-cutoff, cutoff + 1)
+                exp_i_theta = sparse.diags(
+                    np.exp(1j * prefactor * charges), format="csc"
+                ).tocsc()
         elif var_basis in ("discretized", "discretized-phi"):
             phi_grid = self.discretized_grids_dict_for_vars()[var_index]
             if self._is_symbol_phase(var_sym):
@@ -456,6 +500,27 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
                     (diagonal, [0]),
                     shape=(charge_grid.pt_count, charge_grid.pt_count),
                 ).tocsc()
+        elif var_basis == "discrete-flux":
+            phase_grid = self.discretized_grids_dict_for_vars()[var_index]
+            if self._is_symbol_phase(var_sym):
+                diagonal = np.exp(phase_grid.make_linspace() * prefactor * 1j)
+                exp_i_theta = sparse.diags(diagonal, format="csc").tocsc()
+            elif self._is_symbol_charge(var_sym):
+                shift = prefactor / (2 * np.pi)
+                shift_steps = int(round(shift))
+                if not np.isclose(shift, shift_steps, rtol=0.0, atol=1e-10):
+                    raise ValueError(
+                        "For a discrete-flux mode, exponentials of charge "
+                        "require a prefactor that is an integer multiple of 2*pi."
+                    )
+                translation = grid_translation_operator(
+                    phase_grid, 2 * np.pi * shift_steps
+                )
+                if translation is None:
+                    raise RuntimeError(
+                        "Discrete-flux charge exponential did not align with its phase grid."
+                    )
+                exp_i_theta = translation
         elif var_basis == "harmonic":
             osc_length = self.get_osc_param(var_index, which_param="length")
             if self._is_symbol_phase(var_sym):
@@ -621,7 +686,8 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
     def _generate_operator_methods(self) -> dict[str, Callable]:
         """Build the dict of operator functions to attach to a :class:`Circuit`."""
         return {
-            **self._build_periodic_operator_methods(),
+            **self._build_discrete_charge_operator_methods(),
+            **self._build_discrete_flux_operator_methods(),
             **self._build_extended_operator_methods(),
             # ``type(self)._identity`` is the unbound ``_identity`` method
             # inherited from the residual ``CircuitRoutines`` (or whichever
@@ -644,11 +710,37 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
             return self._build_extended_operators_harmonic()
         return {}
 
-    def _build_periodic_operator_methods(self) -> dict[str, Callable]:
-        """Dispatch for periodic-variable operators."""
+    def _build_discrete_charge_operator_methods(self) -> dict[str, Callable]:
+        """Dispatch for discrete-charge operators."""
         if self.hierarchical_diagonalization:
-            return self._build_periodic_operators_hierarchical()
-        return self._build_periodic_operators_charge_basis()
+            return self._build_discrete_charge_operators_hierarchical()
+        return self._build_discrete_charge_operators_charge_basis()
+
+    def _build_discrete_flux_operator_methods(self) -> dict[str, Callable]:
+        """Build phase and phase-trigonometric operators on discrete-flux modes."""
+        if self.hierarchical_diagonalization:
+            discrete_flux_vars = self.vars["discrete-flux"]
+            return {
+                symbol.name + "_operator": make_hierarchical_diag_method(symbol.name)
+                for operators in discrete_flux_vars.values()
+                for symbol in operators
+            }
+
+        discrete_flux_vars = self.vars["discrete-flux"]
+        operator_functions = {
+            "position": _discrete_flux_phase_operator,
+            "sin": _discrete_flux_sin_operator,
+            "cos": _discrete_flux_cos_operator,
+        }
+        return {
+            symbol.name
+            + "_operator": make_grid_operator_method(
+                operator_function,
+                int(get_trailing_number(symbol.name)),
+            )
+            for operator_type, operator_function in operator_functions.items()
+            for symbol in discrete_flux_vars[operator_type]
+        }
 
     def _build_extended_operators_hierarchical(self) -> dict[str, Callable]:
         """Extended-variable operators when hierarchical diagonalization is active."""
@@ -752,26 +844,26 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
                 )
         return operators
 
-    def _build_periodic_operators_hierarchical(self) -> dict[str, Callable]:
-        """Periodic-variable operators when hierarchical diagonalization is active."""
-        periodic_vars = self.vars["periodic"]
+    def _build_discrete_charge_operators_hierarchical(self) -> dict[str, Callable]:
+        """Discrete-charge operators when hierarchical diagonalization is active."""
+        discrete_charge_vars = self.vars["discrete-charge"]
         return {
             sym_variable.name
             + "_operator": make_hierarchical_diag_method(sym_variable.name)
-            for short_op_name in _PERIODIC_OP_FUNCS
-            for sym_variable in periodic_vars[short_op_name]
+            for short_op_name in _DISCRETE_CHARGE_OP_FUNCS
+            for sym_variable in discrete_charge_vars[short_op_name]
         }
 
-    def _build_periodic_operators_charge_basis(self) -> dict[str, Callable]:
-        """Periodic-variable operators in the charge basis."""
-        periodic_vars = self.vars["periodic"]
+    def _build_discrete_charge_operators_charge_basis(self) -> dict[str, Callable]:
+        """Discrete-charge operators in the charge basis."""
+        discrete_charge_vars = self.vars["discrete-charge"]
         return {
             sym_variable.name
             + "_operator": make_basis_operator_method(
                 op_func, get_trailing_number(sym_variable.name)
             )
-            for short_op_name, op_func in _PERIODIC_OP_FUNCS.items()
-            for sym_variable in periodic_vars[short_op_name]
+            for short_op_name, op_func in _DISCRETE_CHARGE_OP_FUNCS.items()
+            for sym_variable in discrete_charge_vars[short_op_name]
         }
 
     def offset_free_charge_values(self) -> list[float]:
@@ -822,7 +914,7 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
         name:
             Operator name without the ``_operator`` suffix. The naming
             convention is documented in the developer's manual §8: e.g.
-            ``"n1"`` (charge in periodic basis), ``"θ1"`` (phase),
+            ``"n1"`` (charge in a discrete-charge basis), ``"θ1"`` (phase),
             ``"cosθ1"`` / ``"sinθ1"`` (trig of phase), ``"n1"`` (charge
             in extended basis), ``"a1"`` / ``"ad1"`` / ``"Nh1"``
             (annihilation / creation / number in harmonic basis), or
@@ -838,7 +930,7 @@ class HamiltonianAssemblyMixin(ABC, CircuitProtocol):
         -------
         The operator in its basis-dependent native form. ``ext_basis``
         and the per-variable basis kind determine the concrete type:
-        ``scipy.sparse.csc_matrix`` for periodic charge / discretized
+        ``scipy.sparse.csc_matrix`` for discrete-charge / discretized
         extended operators when ``type_of_matrices == "sparse"``,
         ``numpy.ndarray`` for harmonic-basis operators, or
         ``qutip.Qobj`` when the basis-specific factory wraps via qutip.

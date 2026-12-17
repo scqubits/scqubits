@@ -117,7 +117,15 @@ class CircuitRoutines(
     # methods defined on this ABC.
     hierarchical_diagonalization: bool
     var_categories: dict[
-        Literal["periodic", "extended", "free", "frozen", "sigma"], list[int]
+        Literal[
+            "discrete-charge",
+            "discrete-flux",
+            "extended",
+            "free",
+            "frozen",
+            "sigma",
+        ],
+        list[int],
     ]
     dynamic_var_indices: list[int]
     external_fluxes: list[Any]
@@ -465,7 +473,10 @@ class CircuitRoutines(
     def _dimension_for_var_index(self, var_index: int) -> int:
         """Return the Hilbert-space dimension of one dynamic variable."""
         cutoff = self.cutoffs_dict()[var_index]
-        if var_index in self.var_categories["periodic"]:
+        if var_index in (
+            self.var_categories["discrete-charge"]
+            + self.var_categories["discrete-flux"]
+        ):
             return 2 * cutoff + 1
         if self._basis_for_var_index(var_index) in (
             "discretized",
@@ -479,14 +490,18 @@ class CircuitRoutines(
     # **** Functions to construct the operators for the Hamiltonian ****
     # *****************************************************************
     def discretized_grids_dict_for_vars(self):
-        """Build grids for extended and periodic variables in their native bases."""
+        """Build grids for extended and discrete-flux variables in native bases."""
         grids = {}
         for i in self.var_categories["extended"]:
             grids[i] = self._grid_for_extended_var_index(i)
-        for i in self.var_categories["periodic"]:
+        for i in self.var_categories["discrete-charge"]:
             grids[i] = discretization.Grid1d(
                 -np.pi, np.pi, self._default_grid_phi.pt_count
             )
+        for i in self.var_categories["discrete-flux"]:
+            cutoff = self.cutoffs_dict()[i]
+            phase_range = 2 * np.pi * cutoff
+            grids[i] = discretization.Grid1d(-phase_range, phase_range, 2 * cutoff + 1)
         return grids
 
     # #################################################################

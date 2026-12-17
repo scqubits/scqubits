@@ -46,9 +46,9 @@ from scqubits.utils.misc import (
     number_of_lists_in_list,
 )
 
-# Default cutoff for the charge (``n``) basis used for periodic variables.
-# The basis spans ``n = -DEFAULT_PERIODIC_CUTOFF, ..., DEFAULT_PERIODIC_CUTOFF``.
-DEFAULT_PERIODIC_CUTOFF = 5
+# Default cutoff for discrete mode bases. Each basis spans indices from
+# ``-DEFAULT_DISCRETE_CUTOFF`` through ``DEFAULT_DISCRETE_CUTOFF``.
+DEFAULT_DISCRETE_CUTOFF = 5
 
 # Default number of subdivisions per 2*pi / unit interval in discretized bases,
 # and oscillator levels in the harmonic basis.
@@ -75,7 +75,9 @@ ExtBasisChoice = Literal[
 
 # Type alias for the keys of ``var_categories``: how each variable index is
 # classified once the symbolic circuit's coordinate transformation is fixed.
-VarCategoryKey = Literal["periodic", "extended", "free", "frozen", "sigma"]
+VarCategoryKey = Literal[
+    "discrete-charge", "discrete-flux", "extended", "free", "frozen", "sigma"
+]
 
 
 class _FromFileUnsetType:
@@ -144,8 +146,9 @@ class Subsystem(  # type: ignore[misc]
     free_charges: list[Sympy.Symbol]
         list of free charge variables
     var_categories: dict[VarCategoryKey, list[int]]
-        dictionary with keys "periodic", "extended", "free", "frozen", and "sigma",
-        and values as the indices of the respective variable types
+        dictionary with keys "discrete-charge", "discrete-flux", "extended",
+        "free", "frozen", and "sigma", and values as the indices of the respective
+        variable types
     cutoff_names: list[str]
         list of cutoff names for the variables
     discretized_phi_range: dict[int, int]
@@ -226,8 +229,8 @@ class Subsystem(  # type: ignore[misc]
 
         self.cutoff_names: list[str] = []
         for var_type in self.var_categories:
-            if var_type == "periodic":
-                for var_index in self.var_categories["periodic"]:
+            if var_type in ("discrete-charge", "discrete-flux"):
+                for var_index in self.var_categories[var_type]:
                     self.cutoff_names.append(f"cutoff_n_{var_index}")
             if var_type == "extended":
                 for var_index in self.var_categories["extended"]:
@@ -430,8 +433,9 @@ class Circuit(  # type: ignore[misc]
     esys_method_options:
         keyword options forwarded to ``esys_method``, by default ``None``
     var_categories:
-        mapping from mode type (``"periodic"``, ``"extended"``, ``"free"``,
-        ``"frozen"``, or ``"sigma"``) to the indices of modes of that type.
+        mapping from mode type (``"discrete-charge"``, ``"discrete-flux"``,
+        ``"extended"``, ``"free"``, ``"frozen"``, or ``"sigma"``) to the indices
+        of modes of that type.
         Required when ``symbolic_hamiltonian`` is provided.
 
     Attributes
@@ -447,8 +451,9 @@ class Circuit(  # type: ignore[misc]
     free_charges: list[sm.Symbol]
         list of free charge variables
     var_categories: dict[VarCategoryKey, list[int]]
-        dictionary with keys "periodic", "extended", "free", "frozen", and "sigma",
-        and values as the indices of the respective variable types
+        dictionary with keys "discrete-charge", "discrete-flux", "extended",
+        "free", "frozen", and "sigma", and values as the indices of the respective
+        variable types
     cutoff_names: list[str]
         list of cutoff names for the variables
     discretized_phi_range: dict[int, int]
@@ -642,7 +647,7 @@ class Circuit(  # type: ignore[misc]
         var_categories:
             mapping from mode type to indices of modes present in the
             Hamiltonian. Required because ``n_i`` is used for charge in both
-            periodic and extended modes.
+            discrete-charge and extended modes.
         symbolic_param_dict:
             mapping from symbolic-parameter names to numerical default values.
             Entries whose name contains ``"ng"`` or ``"Φ"`` are skipped (these are
@@ -855,11 +860,14 @@ class Circuit(  # type: ignore[misc]
         if not hasattr(self, "_dynamic_var_attribs"):
             self._dynamic_var_attribs = set()
         self.cutoff_names = []
-        for var_index in self.var_categories.get("periodic", []):
+        discrete_indices = self.var_categories.get(
+            "discrete-charge", []
+        ) + self.var_categories.get("discrete-flux", [])
+        for var_index in discrete_indices:
             attrib_name = f"cutoff_n_{var_index}"
             if not hasattr(self, f"_{attrib_name}"):
                 self._make_property(
-                    attrib_name, DEFAULT_PERIODIC_CUTOFF, "update_cutoffs"
+                    attrib_name, DEFAULT_DISCRETE_CUTOFF, "update_cutoffs"
                 )
             self.cutoff_names.append(attrib_name)
             self._dynamic_var_attribs.add(attrib_name)
@@ -872,9 +880,7 @@ class Circuit(  # type: ignore[misc]
             self.cutoff_names.append(attrib_name)
             self._dynamic_var_attribs.add(attrib_name)
 
-        self.dynamic_var_indices = (
-            self.var_categories["periodic"] + self.var_categories["extended"]
-        )
+        self.dynamic_var_indices = discrete_indices + self.var_categories["extended"]
 
         for param in self.symbolic_params:
             if not hasattr(self, param.name):
@@ -1146,18 +1152,20 @@ class Circuit(  # type: ignore[misc]
             to identify external fluxes, offset charges, and free charges.
         mode_categories:
             explicit mapping from mode type to variable indices. Charge and phase
-            symbols are not sufficient to distinguish periodic from extended modes.
+            symbols are not sufficient to distinguish discrete-charge from extended
+            modes.
 
         Returns
         -------
         Tuple ``(external_fluxes, offset_charges, free_charges, var_categories)``
         where the first three entries are lists of sympy symbols and
-        ``var_categories`` is a dictionary mapping the keys ``"periodic"``,
-        ``"extended"``, ``"free"``, ``"frozen"``, and ``"sigma"`` to sorted lists
-        of variable indices.
+        ``var_categories`` is a dictionary mapping the keys ``"discrete-charge"``,
+        ``"discrete-flux"``, ``"extended"``, ``"free"``, ``"frozen"``, and
+        ``"sigma"`` to sorted lists of variable indices.
         """
         supported_categories: tuple[VarCategoryKey, ...] = (
-            "periodic",
+            "discrete-charge",
+            "discrete-flux",
             "extended",
             "free",
             "frozen",
@@ -1169,7 +1177,8 @@ class Circuit(  # type: ignore[misc]
                 f"Unsupported var_categories keys: {sorted(unknown_categories)}"
             )
         var_categories: dict[VarCategoryKey, list[int]] = {
-            "periodic": sorted(mode_categories.get("periodic", [])),
+            "discrete-charge": sorted(mode_categories.get("discrete-charge", [])),
+            "discrete-flux": sorted(mode_categories.get("discrete-flux", [])),
             "extended": sorted(mode_categories.get("extended", [])),
             "free": sorted(mode_categories.get("free", [])),
             "frozen": sorted(mode_categories.get("frozen", [])),
@@ -1205,6 +1214,24 @@ class Circuit(  # type: ignore[misc]
                 "listed in var_categories; missing indices: "
                 f"{sorted(uncategorized_indices)}"
             )
+        discrete_flux_indices = set(var_categories["discrete-flux"])
+        if discrete_flux_indices:
+            trigonometric_terms = symbolic_hamiltonian.atoms(sm.sin, sm.cos)
+            bare_charge_expr = sm.sympify(
+                symbolic_hamiltonian.xreplace({term: 0 for term in trigonometric_terms})
+            )
+            bare_discrete_flux_charges = {
+                symbol
+                for symbol in bare_charge_expr.free_symbols
+                if self._is_symbol_charge(symbol)
+                and get_trailing_number(symbol.name) in discrete_flux_indices
+            }
+            if bare_discrete_flux_charges:
+                raise ValueError(
+                    "Bare charge operators are undefined for discrete-flux modes; "
+                    "use charge only as an argument to a trigonometric function "
+                    "or through exp_i_operator."
+                )
         return external_fluxes, offset_charges, free_charges, var_categories
 
     def _configure_sym_hamiltonian(
@@ -1424,7 +1451,11 @@ class Circuit(  # type: ignore[misc]
 
         # changing the matrix type if necessary
         if (
-            len((self.var_categories["extended"] + self.var_categories["periodic"]))
+            len(
+                self.var_categories["extended"]
+                + self.var_categories["discrete-charge"]
+                + self.var_categories["discrete-flux"]
+            )
             == 1
         ):
             self.type_of_matrices = "dense"

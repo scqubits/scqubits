@@ -73,7 +73,15 @@ class CircuitProtocol:
         subsystems: list[Any]
         affected_subsystem_indices: list[int]
         var_categories: dict[
-            Literal["periodic", "extended", "free", "frozen", "sigma"], list[int]
+            Literal[
+                "discrete-charge",
+                "discrete-flux",
+                "extended",
+                "free",
+                "frozen",
+                "sigma",
+            ],
+            list[int],
         ]
         dynamic_var_indices: list[int]
         cutoff_names: list[str]

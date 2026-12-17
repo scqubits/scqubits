@@ -125,12 +125,16 @@ class CircuitSymMethods(ABC, CircuitProtocol):
         # if the hamiltonian contains any cos or sin term, return False
         if self._contains_trigonometric_terms(hamiltonian):
             return False
-        # if the hamiltonian contains any charge operator of periodic variables, return false
+        # A discrete-charge variable with a charge operator is not harmonic.
         charge_variable_indices, phase_variable_indices = (
             self._find_charge_and_phase_variable_indices(hamiltonian)
         )
-        periodic_charge_indices = set(self.var_categories["periodic"])
-        if charge_variable_indices & periodic_charge_indices:
+        discrete_charge_indices = set(self.var_categories["discrete-charge"])
+        if charge_variable_indices & discrete_charge_indices:
+            return False
+        if charge_variable_indices & set(self.var_categories["discrete-flux"]):
+            return False
+        if self.var_categories["discrete-flux"]:
             return False
         extended_indices = set(self.var_categories["extended"])
         extended_charge_indices = charge_variable_indices & extended_indices
@@ -535,8 +539,17 @@ class CircuitSymMethods(ABC, CircuitProtocol):
         """
         # and bringing the potential into the same form as for the class Circuit
         potential_symbolic = 0 * sm.symbols("x")
+        discrete_flux_indices = set(self.var_categories["discrete-flux"])
         for term in self.hamiltonian_symbolic.as_ordered_terms():
-            if is_potential_term(term):
+            charge_indices = {
+                get_trailing_number(symbol.name)
+                for symbol in term.free_symbols
+                if self._is_symbol_charge(symbol)
+            }
+            has_discrete_flux_trig = bool(
+                charge_indices & discrete_flux_indices
+            ) and self._contains_trigonometric_terms(term)
+            if is_potential_term(term) or has_discrete_flux_trig:
                 potential_symbolic += term
         for i in self.dynamic_var_indices:
             potential_symbolic = (
@@ -936,9 +949,15 @@ class CircuitSymMethods(ABC, CircuitProtocol):
         # describe the variables
         cutoffs_dict = self.cutoffs_dict()
         var_str = "Operators (flux, charge) - cutoff: "
-        if self.var_categories["periodic"]:
+        if self.var_categories["discrete-charge"]:
             var_str += "  \n Discrete Charge Basis:  "
-            for var_index in self.var_categories["periodic"]:
+            for var_index in self.var_categories["discrete-charge"]:
+                var_str += (
+                    f"$(θ{var_index}, n{var_index}) - {cutoffs_dict[var_index]}$, "
+                )
+        if self.var_categories["discrete-flux"]:
+            var_str += "  \n Discrete Flux Basis:  "
+            for var_index in self.var_categories["discrete-flux"]:
                 var_str += (
                     f"$(θ{var_index}, n{var_index}) - {cutoffs_dict[var_index]}$, "
                 )
@@ -1125,13 +1144,14 @@ class CircuitSymMethods(ABC, CircuitProtocol):
     def _potential_energy_symbols(self) -> list[sm.Symbol]:
         """Return the symbols that contribute to the potential energy.
 
-        External fluxes plus a ``θ<idx>`` symbol per extended/periodic variable.
+        External fluxes plus a ``θ<idx>`` symbol per dynamic variable.
         """
         theta = lambda idx: sm.symbols("θ" + str(idx))
         return (
             self.external_fluxes
             + [theta(idx) for idx in self.var_categories["extended"]]
-            + [theta(idx) for idx in self.var_categories["periodic"]]
+            + [theta(idx) for idx in self.var_categories["discrete-charge"]]
+            + [theta(idx) for idx in self.var_categories["discrete-flux"]]
         )
 
     def _kinetic_part(self, expr: sm.Expr) -> sm.Expr:
@@ -1391,10 +1411,10 @@ class CircuitSymMethods(ABC, CircuitProtocol):
         ]
 
     def offset_charge_transformation(self) -> None:
-        """Print the offset-charge transformation from node charges to periodic vars.
+        """Print the offset-charge transformation from node charges to discrete-charge vars.
 
         Renders the equations relating each ``ng_i`` (offset charge of a
-        periodic variable) to a linear combination of node-offset charges
+        discrete-charge variable) to a linear combination of node-offset charges
         ``q_ni``, using the inverse of :attr:`transformation_matrix`. Output
         is rendered via LaTeX in IPython, plain-printed otherwise.
         """
@@ -1411,7 +1431,7 @@ class CircuitSymMethods(ABC, CircuitProtocol):
         ]
         periodic_offset_charge_vars = [
             sm.symbols(f"ng{index}")
-            for index in self.symbolic_circuit.var_categories["periodic"]
+            for index in self.symbolic_circuit.var_categories["discrete-charge"]
         ]
         periodic_offset_charge_eqns = []
         for idx, node_var in enumerate(periodic_offset_charge_vars):

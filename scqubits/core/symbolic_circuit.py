@@ -144,7 +144,15 @@ class SymbolicCircuit(serializers.Serializable, SymbolicCircuitGraph):
         self.transformation_matrix: ndarray
 
         self.var_categories: dict[
-            Literal["periodic", "extended", "free", "frozen", "sigma"], list[int]
+            Literal[
+                "discrete-charge",
+                "discrete-flux",
+                "extended",
+                "free",
+                "frozen",
+                "sigma",
+            ],
+            list[int],
         ] = {}
         self.external_fluxes: list[Symbol] = []
         self.closure_branches: list[Branch | dict[Branch, float]] = []
@@ -427,7 +435,7 @@ class SymbolicCircuit(serializers.Serializable, SymbolicCircuitGraph):
         # setting external flux and offset charge variables
         self._set_external_fluxes(closure_branches=self.closure_branches)
         self.offset_charges = [
-            symbols(f"ng{index}") for index in self.var_categories["periodic"]
+            symbols(f"ng{index}") for index in self.var_categories["discrete-charge"]
         ]
         self.free_charges = [
             symbols(f"Qf{index}") for index in self.var_categories["free"]
@@ -920,7 +928,7 @@ class SymbolicCircuit(serializers.Serializable, SymbolicCircuitGraph):
                 else symbols(f"Qf{i}")
             )
             for i in np.sort(
-                self.var_categories["periodic"]
+                self.var_categories["discrete-charge"]
                 + self.var_categories["extended"]
                 + self.var_categories["free"]
             )
@@ -972,7 +980,7 @@ class SymbolicCircuit(serializers.Serializable, SymbolicCircuitGraph):
         ]
         branch_voltage_expr = node_voltages[node_id1] - node_voltages[node_id2]
         # adding the offset charge variables
-        for var_index in self.var_categories["periodic"]:
+        for var_index in self.var_categories["discrete-charge"]:
             branch_voltage_expr = branch_voltage_expr.subs(
                 symbols(f"Q{var_index}"),
                 symbols(f"n{var_index}") + symbols(f"ng{var_index}"),
@@ -1158,7 +1166,7 @@ class SymbolicCircuit(serializers.Serializable, SymbolicCircuitGraph):
                 else symbols(f"Qf{i}")
             )
             for i in np.sort(
-                self.var_categories["periodic"]
+                self.var_categories["discrete-charge"]
                 + self.var_categories["extended"]
                 + self.var_categories["free"]
             )
@@ -1183,7 +1191,7 @@ class SymbolicCircuit(serializers.Serializable, SymbolicCircuitGraph):
         hamiltonian_symbolic = C_terms_new + potential_symbolic
 
         # adding the offset charge variables
-        for var_index in self.var_categories["periodic"]:
+        for var_index in self.var_categories["discrete-charge"]:
             hamiltonian_symbolic = hamiltonian_symbolic.subs(
                 symbols(f"Q{var_index}"),
                 symbols(f"n{var_index}") + symbols(f"ng{var_index}"),
