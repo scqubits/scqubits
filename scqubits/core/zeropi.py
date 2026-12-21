@@ -600,7 +600,14 @@ class ZeroPi(base.QubitBaseClass, serializers.Serializable, NoisyZeroPi):
         as an ndarray of shape ``truncated_dim x truncated_dim``; if an explicit
         eigensystem of ``m`` eigenvectors is passed, the shape is ``m x m``.
         """
-        native = -8 * self.EC * self.n_theta_operator()
+        native = (
+            4.0
+            * self.ECS
+            * (
+                self.n_theta_operator()
+                + self.ng * sparse.identity(self.hilbertdim(), format="csc")
+            )
+        )
         return self.process_op(native_op=native, energy_esys=energy_esys)
 
     def _identity_phi(self) -> csc_matrix:
