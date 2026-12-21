@@ -593,7 +593,9 @@ class FullZeroPi(base.QubitBaseClass, serializers.Serializable, NoisyFullZeroPi)
         Otherwise, if eigenenergy basis is chosen, operator has dimensions of m x m,
         for m given eigenvectors, and is returned as an ndarray.
         """
-        native = -8 * self.EC * self.n_theta_operator()
+        native = self._zeropi_operator_in_product_basis(
+            self._zeropi.d_hamiltonian_d_ng()
+        )
         return self.process_op(native_op=native, energy_esys=energy_esys)
 
     def _zeropi_operator_in_product_basis(

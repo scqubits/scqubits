@@ -391,7 +391,9 @@ class Transmon(base.QubitBaseClass1d, serializers.Serializable, NoisySystem):
         shape is ``truncated_dim x truncated_dim``; if an explicit eigensystem
         of ``m`` eigenvectors is passed, the shape is ``m x m``.
         """
-        native = -8 * self.EC * self.n_operator(energy_esys=energy_esys)
+        native = (
+            -8 * self.EC * (self.n_operator() - self.ng * np.eye(self.hilbertdim()))
+        )
         return self.process_op(native_op=native, energy_esys=energy_esys)
 
     def d_hamiltonian_d_EJ(
@@ -821,7 +823,7 @@ class TunableTransmon(Transmon, serializers.Serializable, NoisySystem):
         of ``m`` eigenvectors is passed, the shape is ``m x m``.
         """
         native = (
-            np.pi
+            -np.pi
             * self.EJmax
             * np.cos(np.pi * self.flux)
             * np.sin(np.pi * self.flux)
