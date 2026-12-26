@@ -175,6 +175,26 @@ class TestCuQuantumSolver:
         ]
         assert np.allclose(overlaps, 1.0)
 
+    @pytest.mark.parametrize("shift", [0.0, -20.0])
+    @pytest.mark.parametrize("method", ["eigenvals", "eigensys"])
+    def test_unconverged_solve_raises(self, monkeypatch, workstream, method, shift):
+        # The spectrum of 200 photons is wide beside the gaps between its lowest levels.
+        # These gaps are small enough that a limit relative to the energy would accept
+        # the shifted result.
+        left = Oscillator(E_osc=5.0e-6, truncated_dim=6)
+        right = Oscillator(E_osc=6.2e-6, truncated_dim=200)
+        hilbertspace = HilbertSpace(
+            [left, right], evals_method="evals_cuquantum", esys_method="esys_cuquantum"
+        )
+        hilbertspace.add_interaction(g=shift, op1=(np.eye(6), left))
+        solve = getattr(hilbertspace, method)
+        with pytest.raises(RuntimeError, match="ran out of restarts"):
+            solve(evals_count=1)
+        monkeypatch.setattr(settings, "CUQUANTUM_MAX_BUFFER_RATIO", 80)
+        result = solve(evals_count=1)
+        evals = result if method == "eigenvals" else result[0]
+        assert np.allclose(evals, shift, rtol=0.0, atol=1e-8)
+
     def test_hamiltonian_wraps_cuoperator(self, workstream):
         import qutip_cuquantum as qcu
 

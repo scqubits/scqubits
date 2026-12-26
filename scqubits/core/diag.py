@@ -754,6 +754,8 @@ def _cuquantum_eigensolver(hamiltonian: Qobj, evals_count: int, **kwargs: Any) -
     ------
     TypeError
         If any keyword arguments are passed.
+    RuntimeError
+        If the solver runs out of restarts before it has converged.
     """
     if kwargs:
         names = ", ".join(repr(name) for name in kwargs)
@@ -815,7 +817,18 @@ def _cuquantum_eigensolver(hamiltonian: Qobj, evals_count: int, **kwargs: Any) -
         cudm_operator, which="SA", hermitian=True, config=config
     )
     spectrum.prepare(workstream, seed_states[0], max_num_eigvals=evals_count)
-    return spectrum.compute(t=0.0, params=None, states=seed_states, tol=1e-10)
+    tol = 1e-8
+    result = spectrum.compute(t=0.0, params=None, states=seed_states, tol=tol)
+    # The solver returns normally when it runs out of restarts, converged or not.
+    residual = result.residual_norms.max()
+    if not residual <= tol:
+        raise RuntimeError(
+            f"The cuQuantum eigensolver ran out of restarts before it converged: "
+            f"the largest residual is {residual:.1e}, above the tolerance {tol:.0e}. "
+            f"Increase scqubits.settings.CUQUANTUM_MAX_RESTARTS or "
+            f"scqubits.settings.CUQUANTUM_MAX_BUFFER_RATIO."
+        )
+    return result
 
 
 def evals_cuquantum(hamiltonian: Qobj, evals_count: int, **kwargs: Any) -> ndarray:
@@ -841,6 +854,8 @@ def evals_cuquantum(hamiltonian: Qobj, evals_count: int, **kwargs: Any) -> ndarr
     ------
     TypeError
         If any keyword arguments are passed.
+    RuntimeError
+        If the solver runs out of restarts before it has converged.
     """
     result = _cuquantum_eigensolver(hamiltonian, evals_count, **kwargs)
     return result.evals[:, 0].get()
@@ -871,6 +886,8 @@ def esys_cuquantum(
     ------
     TypeError
         If any keyword arguments are passed.
+    RuntimeError
+        If the solver runs out of restarts before it has converged.
     """
     result = _cuquantum_eigensolver(hamiltonian, evals_count, **kwargs)
     from qutip_cuquantum import CuState
