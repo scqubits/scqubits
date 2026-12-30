@@ -27,3 +27,28 @@ class TestFluxonium(StandardTests):
         cls.op2_str = "phi_operator"
         cls.param_name = "flux"
         cls.param_list = np.linspace(0.45, 0.55, 50)
+
+    def test_d_hamiltonian_d_flux_matches_finite_difference(self):
+        step = 1e-6
+        for flux in (0.0, 0.19, 0.35):
+            qbt = Fluxonium(**Fluxonium.default_params())
+            qbt.flux = flux
+            analytic = qbt.d_hamiltonian_d_flux()
+            analytic_esys = qbt.d_hamiltonian_d_flux(energy_esys=True)
+
+            qbt.flux = flux + step
+            h_plus = qbt.hamiltonian()
+            e_plus = qbt.eigenvals(evals_count=qbt.truncated_dim)
+
+            qbt.flux = flux - step
+            h_minus = qbt.hamiltonian()
+            e_minus = qbt.eigenvals(evals_count=qbt.truncated_dim)
+
+            numeric = (h_plus - h_minus) / (2 * step)
+            np.testing.assert_allclose(analytic, numeric, rtol=1e-6, atol=1e-8)
+            np.testing.assert_allclose(
+                np.diag(analytic_esys),
+                (e_plus - e_minus) / (2 * step),
+                rtol=1e-6,
+                atol=1e-8,
+            )
